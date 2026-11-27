@@ -4,7 +4,10 @@ import logging
 import os
 import re
 from dataclasses import dataclass
+import litellm
 from litellm import acompletion
+
+litellm.drop_params = True
 from . import config
 from .i18n import t
 
