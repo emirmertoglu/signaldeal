@@ -1,3 +1,5 @@
+from typing import Literal
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,11 +16,31 @@ class Settings(BaseSettings):
     tg_session_name: str = "data/signaldeal_session"
     allowed_user_id: int
 
+    language: Literal["en", "tr"] = "en"
+
     ai_model: str = "gemini/gemini-2.5-flash"
     ai_api_key: str = ""
     ai_api_base: str | None = None
+    ai_max_concurrency: int = 3
 
     db_path: str = "data/signaldeal.db"
 
+    @field_validator("language", mode="before")
+    @classmethod
+    def normalize_language(cls, value: str) -> str:
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in ("en", "tr"):
+                return lowered
+        return "en"
 
-settings = Settings()
+
+def load_settings() -> Settings:
+    return Settings()
+
+
+try:
+    settings = load_settings()
+except Exception:
+    # Allows importing submodules in unit tests without a .env file
+    settings = None  # type: ignore[assignment]

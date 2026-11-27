@@ -1,0 +1,188 @@
+from aiogram.types import BotCommand
+from . import config
+
+TRANSLATIONS: dict[str, dict[str, str]] = {
+    "en": {
+        "welcome": (
+            "🎯 <b>SignalDeal</b> — Mute the noise, catch only what you need.\n\n"
+            "<b>Wishlist Commands:</b>\n"
+            "• <code>/add &lt;item&gt;</code> — Add a product (e.g. <code>/add Macbook Pro M5 Pro+</code>)\n"
+            "• <code>/list</code> — Show your active wishlist\n"
+            "• <code>/remove &lt;id&gt;</code> — Remove an item by ID\n\n"
+            "<b>Channel Commands:</b>\n"
+            "• <code>/addchannel &lt;@channel or -100id&gt;</code> — Monitor a deal channel\n"
+            "• <code>/channels</code> — List monitored channels\n"
+            "• <code>/removechannel &lt;@channel or -100id&gt;</code> — Stop monitoring a channel\n\n"
+            "<b>Smart Tools &amp; Control:</b>\n"
+            "• <code>/test &lt;sample deal text&gt;</code> — Test AI matching against your wishlist\n"
+            "• <code>/history</code> — Show recent matched deals\n"
+            "• <code>/mute &lt;duration&gt;</code> — Temporarily mute (e.g. <code>30m</code>, <code>2h</code>, <code>1d</code>)\n"
+            "• <code>/pause</code> / <code>/resume</code> — Pause or resume notifications"
+        ),
+        "usage_add": "Usage: <code>/add Macbook Pro M5 Pro+</code>",
+        "added_wish": "✅ Added <b>#{wish_id}</b>: {query}",
+        "empty_wishlist": "📭 Your wishlist is empty. Use <code>/add &lt;item&gt;</code> to add one.",
+        "wishlist_header": "📋 <b>Your Active Wishlist:</b>\n",
+        "btn_remove_item": "🗑️ Remove #{wish_id}",
+        "usage_remove": "Usage: <code>/remove &lt;id&gt;</code>",
+        "removed_wish": "🗑️ Removed <b>#{wish_id}</b> from wishlist.",
+        "wish_not_found": "⚠️ Item <b>#{wish_id}</b> not found.",
+        "usage_addchannel": "Usage: <code>/addchannel @channelname</code> or <code>/addchannel -1001234567890</code>",
+        "added_channel": "📡 Now monitoring <b>{channel}</b>",
+        "channel_exists": "ℹ️ Channel is already in your list.",
+        "empty_channels": "📭 No channels monitored. Use <code>/addchannel @channel</code>.",
+        "channels_header": "📡 <b>Monitored Channels:</b>\n",
+        "usage_removechannel": "Usage: <code>/removechannel @channelname</code> or <code>/removechannel -1001234567890</code>",
+        "removed_channel": "🔇 Stopped monitoring <b>{channel}</b>",
+        "channel_not_found": "⚠️ Channel not found in your list.",
+        "paused": "⏸️ Notifications paused. Use <code>/resume</code> when ready.",
+        "resumed": "▶️ Notifications resumed!",
+        "usage_mute": "Usage: <code>/mute 30m</code>, <code>/mute 2h</code>, or <code>/mute 1d</code>",
+        "muted": "🔕 Muted for <b>{duration}</b> (until {until} UTC). Use <code>/resume</code> to unmute early.",
+        "empty_history": "📭 No matched deals recorded yet.",
+        "history_header": "🕘 <b>Recent Matched Deals:</b>\n",
+        "usage_test": "Usage: <code>/test Apple MacBook Pro M5 Max 36GB on sale!</code>",
+        "test_no_wishes": "📭 Add at least one item with <code>/add</code> before running <code>/test</code>.",
+        "test_checking": "🤖 Evaluating sample message against your wishlist...",
+        "test_matched": (
+            "✅ <b>MATCH!</b>\n"
+            "📌 <b>Matched Need:</b> #{wish_id} — {query}\n"
+            "💡 <b>AI Note:</b> {reason}"
+        ),
+        "test_not_matched": "❌ <b>NO MATCH.</b> Your AI filtered this message out.",
+        "deal_notification": (
+            "🎯 <b>Deal Match Found!</b>\n"
+            "📌 <b>Need:</b> {query}\n"
+            "📡 <b>Channel:</b> {channel}\n"
+            "💡 <b>AI Note:</b> {reason}\n\n"
+            "{snippet}\n\n"
+            "🔗 <a href='{link}'>Open Message</a>"
+        ),
+        "deal_notification_no_link": (
+            "🎯 <b>Deal Match Found!</b>\n"
+            "📌 <b>Need:</b> {query}\n"
+            "📡 <b>Channel:</b> {channel}\n"
+            "💡 <b>AI Note:</b> {reason}\n\n"
+            "{snippet}"
+        ),
+        "btn_bought_remove": "✅ Bought / Remove from wishlist",
+        "cb_removed": "Removed #{wish_id} from wishlist.",
+        "cb_already_removed": "Item #{wish_id} was already removed.",
+        "ai_note_language": "English",
+    },
+    "tr": {
+        "welcome": (
+            "🎯 <b>SignalDeal</b> — Gürültüyü sustur, sadece ihtiyacını yakala.\n\n"
+            "<b>İhtiyaç Listesi Komutları:</b>\n"
+            "• <code>/ekle &lt;ürün&gt;</code> — Ürün ekle (ör. <code>/ekle Macbook Pro M5 Pro+</code>)\n"
+            "• <code>/liste</code> — Aktif ihtiyaç listeni gör\n"
+            "• <code>/sil &lt;id&gt;</code> — ID ile ürün sil\n\n"
+            "<b>Kanal Komutları:</b>\n"
+            "• <code>/kanalekle &lt;@kanal veya -100id&gt;</code> — İndirim kanalı takibe al\n"
+            "• <code>/kanallar</code> — Takip edilen kanalları listele\n"
+            "• <code>/kanalsil &lt;@kanal veya -100id&gt;</code> — Kanal takibini bırak\n\n"
+            "<b>Akıllı Araçlar &amp; Kontrol:</b>\n"
+            "• <code>/test &lt;örnek indirim mesajı&gt;</code> — AI eşleştirmesini anında test et\n"
+            "• <code>/gecmis</code> — Son yakalanan fırsatları gör\n"
+            "• <code>/sustur &lt;süre&gt;</code> — Geçici sustur (ör. <code>30dk</code>, <code>2s</code>, <code>1g</code>)\n"
+            "• <code>/duraklat</code> / <code>/devam</code> — Bildirimleri durdur veya devam ettir"
+        ),
+        "usage_add": "Kullanım: <code>/ekle Macbook Pro M5 Pro+</code>",
+        "added_wish": "✅ <b>#{wish_id}</b> eklendi: {query}",
+        "empty_wishlist": "📭 İhtiyaç listen boş. <code>/ekle &lt;ürün&gt;</code> ile yeni ürün ekleyebilirsin.",
+        "wishlist_header": "📋 <b>Aktif İhtiyaç Listen:</b>\n",
+        "btn_remove_item": "🗑️ #{wish_id} Sil",
+        "usage_remove": "Kullanım: <code>/sil &lt;id&gt;</code>",
+        "removed_wish": "🗑️ <b>#{wish_id}</b> ihtiyaç listenden silindi.",
+        "wish_not_found": "⚠️ <b>#{wish_id}</b> numaralı ürün bulunamadı.",
+        "usage_addchannel": "Kullanım: <code>/kanalekle @kanaladi</code> veya <code>/kanalekle -1001234567890</code>",
+        "added_channel": "📡 <b>{channel}</b> artık takip ediliyor.",
+        "channel_exists": "ℹ️ Bu kanal zaten takip listende.",
+        "empty_channels": "📭 Takip edilen kanal yok. <code>/kanalekle @kanal</code> ile ekleyebilirsin.",
+        "channels_header": "📡 <b>Takip Edilen Kanallar:</b>\n",
+        "usage_removechannel": "Kullanım: <code>/kanalsil @kanaladi</code> veya <code>/kanalsil -1001234567890</code>",
+        "removed_channel": "🔇 <b>{channel}</b> takipten çıkarıldı.",
+        "channel_not_found": "⚠️ Bu kanal listende bulunamadı.",
+        "paused": "⏸️ Bildirimler duraklatıldı. Hazır olduğunda <code>/devam</code> yazabilirsin.",
+        "resumed": "▶️ Bildirimler yeniden aktif!",
+        "usage_mute": "Kullanım: <code>/sustur 30dk</code>, <code>/sustur 2s</code> veya <code>/sustur 1g</code>",
+        "muted": "🔕 <b>{duration}</b> boyunca susturuldu ({until} UTC'ye kadar). Erken açmak için <code>/devam</code> yaz.",
+        "empty_history": "📭 Henüz yakalanmış bir fırsat kaydı yok.",
+        "history_header": "🕘 <b>Son Yakalanan Fırsatlar:</b>\n",
+        "usage_test": "Kullanım: <code>/test Apple MacBook Pro M5 Max 36GB harika indirimde!</code>",
+        "test_no_wishes": "📭 <code>/test</code> çalıştırmadan önce <code>/ekle</code> ile en az bir ürün eklemelisin.",
+        "test_checking": "🤖 Örnek mesaj ihtiyaç listene göre değerlendiriliyor...",
+        "test_matched": (
+            "✅ <b>EŞLEŞME BULUNDU!</b>\n"
+            "📌 <b>Eşleşen İhtiyaç:</b> #{wish_id} — {query}\n"
+            "💡 <b>AI Notu:</b> {reason}"
+        ),
+        "test_not_matched": "❌ <b>EŞLEŞME YOK.</b> AI bu mesajı gürültü olarak eledi.",
+        "deal_notification": (
+            "🎯 <b>Fırsat Yakalandı!</b>\n"
+            "📌 <b>İhtiyaç:</b> {query}\n"
+            "📡 <b>Kanal:</b> {channel}\n"
+            "💡 <b>AI Notu:</b> {reason}\n\n"
+            "{snippet}\n\n"
+            "🔗 <a href='{link}'>Mesaja Git</a>"
+        ),
+        "deal_notification_no_link": (
+            "🎯 <b>Fırsat Yakalandı!</b>\n"
+            "📌 <b>İhtiyaç:</b> {query}\n"
+            "📡 <b>Kanal:</b> {channel}\n"
+            "💡 <b>AI Notu:</b> {reason}\n\n"
+            "{snippet}"
+        ),
+        "btn_bought_remove": "✅ Aldım / Listeden Kaldır",
+        "cb_removed": "#{wish_id} listeden kaldırıldı.",
+        "cb_already_removed": "#{wish_id} zaten silinmiş.",
+        "ai_note_language": "Turkish",
+    },
+}
+
+
+def current_language(lang: str | None = None) -> str:
+    if lang in TRANSLATIONS:
+        return lang
+    if config.settings is not None and config.settings.language in TRANSLATIONS:
+        return config.settings.language
+    return "en"
+
+
+def t(key: str, lang: str | None = None, **kwargs: object) -> str:
+    selected = current_language(lang)
+    template = TRANSLATIONS[selected].get(key) or TRANSLATIONS["en"][key]
+    return template.format(**kwargs) if kwargs else template
+
+
+def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
+    selected = current_language(lang)
+    if selected == "tr":
+        return [
+            BotCommand(command="baslat", description="Yardım ve komut listesini göster"),
+            BotCommand(command="ekle", description="İhtiyaç listene ürün ekle"),
+            BotCommand(command="liste", description="Aktif ihtiyaç listeni gör"),
+            BotCommand(command="sil", description="ID ile ürün sil"),
+            BotCommand(command="kanalekle", description="İndirim kanalını takibe al"),
+            BotCommand(command="kanallar", description="Takip edilen kanalları listele"),
+            BotCommand(command="kanalsil", description="Kanal takibini bırak"),
+            BotCommand(command="test", description="Örnek mesajı AI ile test et"),
+            BotCommand(command="gecmis", description="Son yakalanan fırsatları gör"),
+            BotCommand(command="sustur", description="Bildirimleri süreli sustur (ör. 2s)"),
+            BotCommand(command="duraklat", description="Bildirimleri duraklat"),
+            BotCommand(command="devam", description="Bildirimlere devam et"),
+        ]
+    return [
+        BotCommand(command="start", description="Show help and command list"),
+        BotCommand(command="add", description="Add a product to your wishlist"),
+        BotCommand(command="list", description="Show your active wishlist"),
+        BotCommand(command="remove", description="Remove an item by ID"),
+        BotCommand(command="addchannel", description="Monitor a deal channel"),
+        BotCommand(command="channels", description="List monitored channels"),
+        BotCommand(command="removechannel", description="Stop monitoring a channel"),
+        BotCommand(command="test", description="Test AI matching on sample text"),
+        BotCommand(command="history", description="Show recent matched deals"),
+        BotCommand(command="mute", description="Temporarily mute notifications (e.g. 2h)"),
+        BotCommand(command="pause", description="Pause deal notifications"),
+        BotCommand(command="resume", description="Resume deal notifications"),
+    ]
