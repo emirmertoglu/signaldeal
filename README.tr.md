@@ -77,7 +77,7 @@ cp .env.example .env
 4. **`LANGUAGE` (Dil Seçimi):**
    - Botun tamamen Türkçe olması için `LANGUAGE=tr` yap.
 5. **`AI_MODEL` ve `AI_API_KEY` (Yapay Zeka Anahtarı):**
-   - **Ücretsiz / Önerilen (Google Gemini):** [Google AI Studio](https://aistudio.google.com/apikey) sayfasından ücretsiz bir API anahtarı oluştur. `AI_MODEL=gemini/gemini-2.5-flash` bırakıp anahtarını `AI_API_KEY=` kısmına yapıştır.
+   - **Ücretsiz / Önerilen (Google Gemini):** [Google AI Studio](https://aistudio.google.com/apikey) sayfasından ücretsiz bir API anahtarı oluştur. `AI_MODEL=gemini/gemini-3.5-flash-lite` bırakıp anahtarını `AI_API_KEY=` kısmına yapıştır.
    - **OpenAI:** `AI_MODEL=openai/gpt-4o-mini` yazıp OpenAI anahtarını gir.
    - **Lokal Ollama (Tamamen Ücretsiz & İnternetsiz):** `AI_MODEL=ollama/llama3.2` yaz ve `AI_API_BASE=http://host.docker.internal:11434` satırının başındaki `#` işaretini kaldır.
 

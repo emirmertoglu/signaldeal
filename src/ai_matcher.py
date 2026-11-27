@@ -80,7 +80,7 @@ async def evaluate_deal(
     ai_model = (
         config.settings.ai_model
         if config.settings is not None
-        else "gemini/gemini-2.5-flash"
+        else "gemini/gemini-3.5-flash-lite"
     )
     ai_api_key = config.settings.ai_api_key if config.settings is not None else ""
     ai_api_base = config.settings.ai_api_base if config.settings is not None else None

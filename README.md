@@ -71,7 +71,7 @@ Open the `.env` file with any text editor (Notepad, VS Code, Nano) and fill in t
 3. **`ALLOWED_USER_ID` (Security — Only You Can Control the Bot):**
    - On Telegram, message **`@userinfobot`** with `/start` and copy your numeric `Id`.
 4. **`AI_MODEL` & `AI_API_KEY` (Your AI Brain):**
-   - **Free / Recommended (Google Gemini):** Go to [Google AI Studio](https://aistudio.google.com/apikey), create an API key, set `AI_MODEL=gemini/gemini-2.5-flash` and paste your key into `AI_API_KEY=...`.
+   - **Free / Recommended (Google Gemini):** Go to [Google AI Studio](https://aistudio.google.com/apikey), create an API key, set `AI_MODEL=gemini/gemini-3.5-flash-lite` and paste your key into `AI_API_KEY=...`.
    - **OpenAI:** Set `AI_MODEL=openai/gpt-4o-mini` and paste your OpenAI key.
    - **Local Ollama (100% Free & Offline):** Set `AI_MODEL=ollama/llama3.2` and uncomment `AI_API_BASE=http://host.docker.internal:11434`.
 5. **`LANGUAGE`:** Set `LANGUAGE=en` for English or `LANGUAGE=tr` for Turkish.

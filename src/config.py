@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     language: Literal["en", "tr"] = "en"
 
-    ai_model: str = "gemini/gemini-2.5-flash"
+    ai_model: str = "gemini/gemini-3.5-flash-lite"
     ai_api_key: str = ""
     ai_api_base: str | None = None
     ai_max_concurrency: int = 3
