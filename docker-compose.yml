@@ -1,0 +1,11 @@
+services:
+  signaldeal:
+    build: .
+    container_name: signaldeal
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

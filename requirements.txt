@@ -1,0 +1,6 @@
+aiogram>=3.13.0
+telethon>=1.37.0
+aiosqlite>=0.20.0
+litellm>=1.50.0
+pydantic-settings>=2.6.0
+python-dotenv>=1.0.1
