@@ -8,6 +8,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "<b>Wishlist Commands:</b>\n"
             "• <code>/add &lt;item&gt;</code> — Add a product (e.g. <code>/add Macbook Pro M5 Pro+</code>)\n"
             "• <code>/list</code> — Show your active wishlist\n"
+            "• <code>/edit &lt;id&gt; &lt;new text&gt;</code> — Update an existing item\n"
             "• <code>/remove &lt;id&gt;</code> — Remove an item by ID\n\n"
             "<b>Channel Commands:</b>\n"
             "• <code>/addchannel &lt;@channel or -100id&gt;</code> — Monitor a deal channel\n"
@@ -24,6 +25,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "empty_wishlist": "📭 Your wishlist is empty. Use <code>/add &lt;item&gt;</code> to add one.",
         "wishlist_header": "📋 <b>Your Active Wishlist:</b>\n",
         "btn_remove_item": "🗑️ Remove #{wish_id}",
+        "btn_edit_item": "✏️ Edit #{wish_id}",
+        "usage_edit": "Usage: <code>/edit &lt;id&gt; &lt;new text&gt;</code>",
+        "updated_wish": "✏️ Updated <b>#{wish_id}</b>: {query}",
+        "prompt_edit_wish": (
+            "✏️ Send the new text for <b>#{wish_id}</b> (current: <i>{query}</i>).\n"
+            "Send <code>/cancel</code> to abort."
+        ),
+        "edit_cancelled": "❎ Edit cancelled.",
         "usage_remove": "Usage: <code>/remove &lt;id&gt;</code>",
         "removed_wish": "🗑️ Removed <b>#{wish_id}</b> from wishlist.",
         "wish_not_found": "⚠️ Item <b>#{wish_id}</b> not found.",
@@ -76,6 +85,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "<b>İhtiyaç Listesi Komutları:</b>\n"
             "• <code>/ekle &lt;ürün&gt;</code> — Ürün ekle (ör. <code>/ekle Macbook Pro M5 Pro+</code>)\n"
             "• <code>/liste</code> — Aktif ihtiyaç listeni gör\n"
+            "• <code>/duzenle &lt;id&gt; &lt;yeni metin&gt;</code> — Mevcut ürünü güncelle\n"
             "• <code>/sil &lt;id&gt;</code> — ID ile ürün sil\n\n"
             "<b>Kanal Komutları:</b>\n"
             "• <code>/kanalekle &lt;@kanal veya -100id&gt;</code> — İndirim kanalı takibe al\n"
@@ -92,6 +102,14 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "empty_wishlist": "📭 İhtiyaç listen boş. <code>/ekle &lt;ürün&gt;</code> ile yeni ürün ekleyebilirsin.",
         "wishlist_header": "📋 <b>Aktif İhtiyaç Listen:</b>\n",
         "btn_remove_item": "🗑️ #{wish_id} Sil",
+        "btn_edit_item": "✏️ #{wish_id} Düzenle",
+        "usage_edit": "Kullanım: <code>/duzenle &lt;id&gt; &lt;yeni metin&gt;</code>",
+        "updated_wish": "✏️ <b>#{wish_id}</b> güncellendi: {query}",
+        "prompt_edit_wish": (
+            "✏️ <b>#{wish_id}</b> için yeni metni yaz (mevcut: <i>{query}</i>).\n"
+            "Vazgeçmek için <code>/iptal</code> yazabilirsin."
+        ),
+        "edit_cancelled": "❎ Düzenleme iptal edildi.",
         "usage_remove": "Kullanım: <code>/sil &lt;id&gt;</code>",
         "removed_wish": "🗑️ <b>#{wish_id}</b> ihtiyaç listenden silindi.",
         "wish_not_found": "⚠️ <b>#{wish_id}</b> numaralı ürün bulunamadı.",
@@ -162,6 +180,7 @@ def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
             BotCommand(command="baslat", description="Yardım ve komut listesini göster"),
             BotCommand(command="ekle", description="İhtiyaç listene ürün ekle"),
             BotCommand(command="liste", description="Aktif ihtiyaç listeni gör"),
+            BotCommand(command="duzenle", description="Mevcut bir ürünü güncelle"),
             BotCommand(command="sil", description="ID ile ürün sil"),
             BotCommand(command="kanalekle", description="İndirim kanalını takibe al"),
             BotCommand(command="kanallar", description="Takip edilen kanalları listele"),
@@ -176,6 +195,7 @@ def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
         BotCommand(command="start", description="Show help and command list"),
         BotCommand(command="add", description="Add a product to your wishlist"),
         BotCommand(command="list", description="Show your active wishlist"),
+        BotCommand(command="edit", description="Update an existing wishlist item"),
         BotCommand(command="remove", description="Remove an item by ID"),
         BotCommand(command="addchannel", description="Monitor a deal channel"),
         BotCommand(command="channels", description="List monitored channels"),

@@ -16,6 +16,7 @@ from .i18n import get_bot_commands, t
 
 router = Router()
 
+_pending_edits: dict[int, int] = {}
 _DURATION_RE = re.compile(r"^\s*(\d+)\s*(m|min|dk|h|hr|s|sa|d|g)\s*$", re.IGNORECASE)
 
 
@@ -90,9 +91,13 @@ async def cmd_list(message: Message, db: Database) -> None:
         buttons.append(
             [
                 InlineKeyboardButton(
+                    text=t("btn_edit_item", wish_id=wid),
+                    callback_data=f"edit_wish:{wid}",
+                ),
+                InlineKeyboardButton(
                     text=t("btn_remove_item", wish_id=wid),
                     callback_data=f"rm_wish:{wid}",
-                )
+                ),
             ]
         )
 
@@ -101,6 +106,52 @@ async def cmd_list(message: Message, db: Database) -> None:
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
     )
+
+
+@router.message(Command("edit", "duzenle"))
+async def cmd_edit(message: Message, db: Database) -> None:
+    arg = _extract_arg(message)
+    parts = arg.split(maxsplit=1)
+    if len(parts) < 2 or not parts[0].isdigit() or not parts[1].strip():
+        await message.answer(t("usage_edit"), parse_mode="HTML")
+        return
+    wish_id = int(parts[0])
+    new_query = parts[1].strip()
+    updated = await db.update_wish(wish_id, new_query)
+    if updated:
+        await message.answer(
+            t("updated_wish", wish_id=wish_id, query=html.escape(new_query)),
+            parse_mode="HTML",
+        )
+    else:
+        await message.answer(t("wish_not_found", wish_id=wish_id), parse_mode="HTML")
+
+
+@router.message(Command("cancel", "iptal"))
+async def cmd_cancel(message: Message) -> None:
+    if message.from_user and message.from_user.id in _pending_edits:
+        _pending_edits.pop(message.from_user.id, None)
+        await message.answer(t("edit_cancelled"))
+
+
+@router.callback_query(F.data.startswith("edit_wish:"))
+async def cb_edit_wish(callback: CallbackQuery, db: Database) -> None:
+    raw_id = (callback.data or "").split(":", 1)[1]
+    if not raw_id.isdigit() or not callback.from_user:
+        await callback.answer()
+        return
+    wish_id = int(raw_id)
+    wish = await db.get_wish(wish_id)
+    if wish is None:
+        await callback.answer(t("cb_already_removed", wish_id=wish_id))
+        return
+    _pending_edits[callback.from_user.id] = wish_id
+    await callback.answer()
+    if callback.message:
+        await callback.message.answer(
+            t("prompt_edit_wish", wish_id=wish_id, query=html.escape(wish[1])),
+            parse_mode="HTML",
+        )
 
 
 @router.message(Command("remove", "sil"))
@@ -262,3 +313,23 @@ async def cmd_test(message: Message, db: Database) -> None:
         )
     else:
         await message.answer(t("test_not_matched"), parse_mode="HTML")
+
+
+@router.message(F.text & ~F.text.startswith("/"))
+async def handle_pending_edit(message: Message, db: Database) -> None:
+    if not message.from_user:
+        return
+    wish_id = _pending_edits.pop(message.from_user.id, None)
+    if wish_id is None:
+        return
+    new_query = (message.text or "").strip()
+    if not new_query:
+        return
+    updated = await db.update_wish(wish_id, new_query)
+    if updated:
+        await message.answer(
+            t("updated_wish", wish_id=wish_id, query=html.escape(new_query)),
+            parse_mode="HTML",
+        )
+    else:
+        await message.answer(t("wish_not_found", wish_id=wish_id), parse_mode="HTML")

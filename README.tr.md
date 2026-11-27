@@ -109,7 +109,8 @@ Artık Telegram'dan kendi oluşturduğun bota girip:
 | :--- | :--- | :--- |
 | `/baslat` | `/start` | Yardım ve komut listesini göster |
 | `/ekle <ürün>` | `/add <item>` | İhtiyaç listene ürün ekle |
-| `/liste` | `/list` | İhtiyaç listeni silme butonlarıyla gör |
+| `/liste` | `/list` | İhtiyaç listeni düzenleme ve silme butonlarıyla gör |
+| `/duzenle <id> <metin>` | `/edit <id> <text>` | Mevcut bir ürünü ID'si değişmeden güncelle |
 | `/sil <id>` | `/remove <id>` | Numarasına göre ürün sil |
 | `/kanalekle <@kanal>` | `/addchannel <@ch>` | Açık (`@kanal`) veya gizli (`-100id`) kanal ekle |
 | `/kanallar` | `/channels` | Takip edilen kanalları listele |

@@ -12,6 +12,11 @@ async def test_wishes_crud(tmp_path):
     assert wid == 1
     assert await db.list_wishes() == [(1, "Macbook Pro M5 Pro+")]
 
+    assert await db.get_wish(1) == (1, "Macbook Pro M5 Pro+")
+    assert await db.update_wish(1, "Macbook Pro M5 Pro+ < 90000 TL") is True
+    assert await db.update_wish(999, "Non-existent") is False
+    assert await db.list_wishes() == [(1, "Macbook Pro M5 Pro+ < 90000 TL")]
+
     assert await db.remove_wish(1) is True
     assert await db.remove_wish(1) is False
     assert await db.list_wishes() == []

@@ -100,7 +100,8 @@ Open your bot on Telegram, send `/start`, add a channel with `/addchannel @chann
 | :--- | :--- | :--- |
 | `/start` | `/baslat` | Show help and command list |
 | `/add <item>` | `/ekle <ürün>` | Add a product to your wishlist |
-| `/list` | `/liste` | Show wishlist with inline delete buttons |
+| `/list` | `/liste` | Show wishlist with inline edit & delete buttons |
+| `/edit <id> <text>` | `/duzenle <id> <metin>` | Update an existing item in place |
 | `/remove <id>` | `/sil <id>` | Remove an item by ID |
 | `/addchannel <@ch>` | `/kanalekle <@kanal>` | Monitor a public (`@name`) or private (`-100id`) channel |
 | `/channels` | `/kanallar` | List monitored channels |

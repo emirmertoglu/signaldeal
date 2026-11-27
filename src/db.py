@@ -93,6 +93,23 @@ class Database:
             await db.commit()
             return cursor.rowcount > 0
 
+    async def get_wish(self, wish_id: int) -> tuple[int, str] | None:
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                "SELECT id, query FROM wishes WHERE id = ?", (wish_id,)
+            )
+            row = await cursor.fetchone()
+            return (int(row[0]), str(row[1])) if row else None
+
+    async def update_wish(self, wish_id: int, new_query: str) -> bool:
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                "UPDATE wishes SET query = ? WHERE id = ?",
+                (new_query.strip(), wish_id),
+            )
+            await db.commit()
+            return cursor.rowcount > 0
+
     async def add_channel(self, channel: str) -> bool:
         clean = normalize_channel(channel)
         async with aiosqlite.connect(self.db_path) as db:
