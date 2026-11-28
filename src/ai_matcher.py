@@ -39,10 +39,11 @@ def _build_system_prompt(lang: str | None = None) -> str:
         '- Respect price limits if specified (e.g. "< 600$").\n'
         "- REJECT accessories, cases, cables, screen protectors, or unrelated bundles when the user wants the main device.\n"
         f"- Write the short 1-sentence reason in {note_lang}.\n"
+        "- Extract the main product price as a number if clearly stated (otherwise null), and currency (e.g. 'TL', 'USD', 'EUR').\n"
         "- Respond ONLY with valid JSON:\n"
-        '  {"match": true, "wish_id": <int>, "reason": "<short 1-sentence reason>"}\n'
+        '  {"match": true, "wish_id": <int>, "price": <float|null>, "currency": "<str>", "reason": "<short 1-sentence reason>"}\n'
         "  or\n"
-        '  {"match": false, "wish_id": null, "reason": ""}\n'
+        '  {"match": false, "wish_id": null, "price": null, "currency": "TL", "reason": ""}\n'
     )
 
 
@@ -64,6 +65,8 @@ class MatchResult:
     matched: bool
     wish_id: int | None = None
     reason: str = ""
+    price: float | None = None
+    currency: str = "TL"
 
 
 async def evaluate_deal(
@@ -115,10 +118,20 @@ async def evaluate_deal(
 
         if data.get("match") is True:
             wish_id = data.get("wish_id")
+            raw_price = data.get("price")
+            parsed_price: float | None = None
+            if raw_price is not None:
+                try:
+                    parsed_price = float(raw_price)
+                except (TypeError, ValueError):
+                    parsed_price = None
+            currency = str(data.get("currency") or "TL").upper()[:5]
             return MatchResult(
                 matched=True,
                 wish_id=int(wish_id) if wish_id is not None else None,
                 reason=str(data.get("reason", "")),
+                price=parsed_price,
+                currency=currency,
             )
     except Exception as exc:
         logger.warning("AI evaluation failed: %s", exc)

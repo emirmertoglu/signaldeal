@@ -285,6 +285,30 @@ async def cmd_history(message: Message, db: Database) -> None:
     )
 
 
+@router.message(Command("summary", "ozet"))
+async def cmd_summary(message: Message, db: Database) -> None:
+    missed = await db.pop_missed_deals(limit=20)
+    if not missed:
+        await message.answer(t("summary_empty"))
+        return
+    lines = [t("summary_header", count=len(missed))]
+    for _, wish_query, channel, link, reason, _ in missed:
+        item = t(
+            "summary_item",
+            query=html.escape(wish_query),
+            channel=html.escape(channel),
+            reason=html.escape(reason),
+        )
+        if link:
+            item += f" (<a href='{html.escape(link)}'>🔗</a>)"
+        lines.append(item)
+    await message.answer(
+        "\n".join(lines),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
 @router.message(Command("test"))
 async def cmd_test(message: Message, db: Database) -> None:
     sample = _extract_arg(message)
