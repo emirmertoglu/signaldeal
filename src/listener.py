@@ -226,6 +226,9 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
             except Exception as exc:
                 logger.debug("Missed summary loop error: %s", exc)
 
-    asyncio.create_task(_missed_summary_loop())
+    try:
+        asyncio.get_running_loop().create_task(_missed_summary_loop())
+    except RuntimeError:
+        logger.debug("No running event loop; missed summary loop not started.")
 
     return client
