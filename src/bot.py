@@ -85,26 +85,12 @@ async def cmd_list(message: Message, db: Database) -> None:
         return
 
     lines = [t("wishlist_header")]
-    buttons: list[list[InlineKeyboardButton]] = []
     for wid, query in wishes:
         lines.append(f"• <b>#{wid}</b> — {html.escape(query)}")
-        buttons.append(
-            [
-                InlineKeyboardButton(
-                    text=t("btn_edit_item", wish_id=wid),
-                    callback_data=f"edit_wish:{wid}",
-                ),
-                InlineKeyboardButton(
-                    text=t("btn_remove_item", wish_id=wid),
-                    callback_data=f"rm_wish:{wid}",
-                ),
-            ]
-        )
 
     await message.answer(
         "\n".join(lines),
         parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
     )
 
 
@@ -132,26 +118,6 @@ async def cmd_cancel(message: Message) -> None:
     if message.from_user and message.from_user.id in _pending_edits:
         _pending_edits.pop(message.from_user.id, None)
         await message.answer(t("edit_cancelled"))
-
-
-@router.callback_query(F.data.startswith("edit_wish:"))
-async def cb_edit_wish(callback: CallbackQuery, db: Database) -> None:
-    raw_id = (callback.data or "").split(":", 1)[1]
-    if not raw_id.isdigit() or not callback.from_user:
-        await callback.answer()
-        return
-    wish_id = int(raw_id)
-    wish = await db.get_wish(wish_id)
-    if wish is None:
-        await callback.answer(t("cb_already_removed", wish_id=wish_id))
-        return
-    _pending_edits[callback.from_user.id] = wish_id
-    await callback.answer()
-    if callback.message:
-        await callback.message.answer(
-            t("prompt_edit_wish", wish_id=wish_id, query=html.escape(wish[1])),
-            parse_mode="HTML",
-        )
 
 
 @router.message(Command("remove", "sil"))

@@ -26,7 +26,6 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "empty_wishlist": "📭 Your wishlist is empty. Use <code>/add &lt;item&gt;</code> to add one.",
         "wishlist_header": "📋 <b>Your Active Wishlist:</b>\n",
         "btn_remove_item": "🗑️ Remove #{wish_id}",
-        "btn_edit_item": "✏️ Edit #{wish_id}",
         "usage_edit": "Usage: <code>/edit &lt;id&gt; &lt;new text&gt;</code>",
         "updated_wish": "✏️ Updated <b>#{wish_id}</b>: {query}",
         "prompt_edit_wish": (
@@ -113,7 +112,6 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "empty_wishlist": "📭 İhtiyaç listen boş. <code>/ekle &lt;ürün&gt;</code> ile yeni ürün ekleyebilirsin.",
         "wishlist_header": "📋 <b>Aktif İhtiyaç Listen:</b>\n",
         "btn_remove_item": "🗑️ #{wish_id} Sil",
-        "btn_edit_item": "✏️ #{wish_id} Düzenle",
         "usage_edit": "Kullanım: <code>/duzenle &lt;id&gt; &lt;yeni metin&gt;</code>",
         "updated_wish": "✏️ <b>#{wish_id}</b> güncellendi: {query}",
         "prompt_edit_wish": (
