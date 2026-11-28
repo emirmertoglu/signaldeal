@@ -1,4 +1,5 @@
 from pathlib import Path
+import asyncio
 import hashlib
 import html
 import logging
@@ -10,6 +11,8 @@ from .ai_matcher import evaluate_deal
 from .config import settings
 from .db import Database, format_channel_display
 from .i18n import t
+from .stock_checker import check_stock
+from .url_resolver import resolve_first_product_link
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +53,9 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
 
     @client.on(events.NewMessage)
     async def on_new_message(event: events.NewMessage.Event) -> None:
-        if await db.is_effectively_paused():
+        is_paused = await db.is_effectively_paused()
+        is_muted = await db.is_muted_only() if is_paused else False
+        if is_paused and not is_muted:
             return
 
         chat = await event.get_chat()
@@ -89,12 +94,58 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
         msg_link = f"https://t.me/{username}/{event.id}" if username else ""
         channel_disp = format_channel_display(matched_channel)
 
+        if is_muted:
+            await db.record_missed_deal(
+                wish_query=matched_query,
+                channel=channel_disp,
+                message_link=msg_link,
+                reason=result.reason,
+                snippet=text[:300],
+            )
+            return
+
         await db.record_match(
             wish_query=matched_query,
             channel=matched_channel,
             message_link=msg_link,
             reason=result.reason,
         )
+
+        # 1) Resolve short links & check stock
+        entity_urls = [
+            url
+            for ent in (getattr(event.message, "entities", None) or [])
+            if (url := getattr(ent, "url", None))
+        ]
+        resolved = await resolve_first_product_link(text, extra_urls=entity_urls)
+        extra_badges: list[str] = []
+        if resolved is not None:
+            stock = await check_stock(resolved.clean_url)
+            if stock == "in_stock":
+                extra_badges.append(t("stock_in"))
+            elif stock == "out_of_stock":
+                extra_badges.append(t("stock_out"))
+
+        # 2) Price history comparison
+        if result.price is not None and result.wish_id is not None:
+            stats = await db.get_price_stats(result.wish_id, result.currency)
+            min_180d = stats.get("min_180d")
+            min_30d = stats.get("min_30d")
+            last_p = stats.get("last_price")
+            if min_180d is not None and result.price < min_180d:
+                extra_badges.append(t("price_180d_low"))
+            elif min_30d is not None and result.price < min_30d:
+                extra_badges.append(t("price_30d_low"))
+            elif last_p is not None and result.price < last_p:
+                pct = int(round(((last_p - result.price) / last_p) * 100))
+                if pct >= 3:
+                    extra_badges.append(t("price_drop_pct", pct=pct))
+            await db.record_price(
+                wish_id=result.wish_id,
+                price=result.price,
+                currency=result.currency,
+                channel=matched_channel,
+            )
 
         template_key = "deal_notification" if msg_link else "deal_notification_no_link"
         notification = t(
@@ -105,6 +156,14 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
             snippet=html.escape(text[:800]),
             link=msg_link,
         )
+        if extra_badges:
+            notification += "\n" + " | ".join(extra_badges)
+        if resolved is not None and resolved.clean_url != resolved.original_url:
+            notification += f"\n🛒 <a href='{html.escape(resolved.clean_url)}'>Ürün Linki</a>"
+
+        is_urgent = any(tag in matched_query.lower() for tag in ("!acil", "!urgent"))
+        if is_urgent:
+            notification = t("urgent_prefix") + notification
 
         reply_markup = None
         if result.wish_id is not None:
@@ -126,5 +185,50 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
             disable_web_page_preview=True,
             reply_markup=reply_markup,
         )
+        if is_urgent:
+            async def _repeat_urgent() -> None:
+                await asyncio.sleep(10)
+                await bot.send_message(
+                    chat_id=settings.allowed_user_id,
+                    text=notification,
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                    reply_markup=reply_markup,
+                )
+            asyncio.create_task(_repeat_urgent())
+
+    async def _missed_summary_loop() -> None:
+        while True:
+            await asyncio.sleep(60)
+            try:
+                if await db.is_muted_only():
+                    continue
+                missed = await db.pop_missed_deals(limit=20)
+                if not missed:
+                    continue
+                lines = [t("summary_header", count=len(missed))]
+                for _, query, ch, link, reason, _ in missed:
+                    item = t(
+                        "summary_item",
+                        query=html.escape(query),
+                        channel=html.escape(ch),
+                        reason=html.escape(reason),
+                    )
+                    if link:
+                        item += f" (<a href='{html.escape(link)}'>🔗</a>)"
+                    lines.append(item)
+                await bot.send_message(
+                    chat_id=settings.allowed_user_id,
+                    text="\n".join(lines),
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                )
+            except Exception as exc:
+                logger.debug("Missed summary loop error: %s", exc)
+
+    try:
+        asyncio.get_running_loop().create_task(_missed_summary_loop())
+    except RuntimeError:
+        logger.debug("No running event loop; missed summary loop not started.")
 
     return client

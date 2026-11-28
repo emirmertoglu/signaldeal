@@ -65,6 +65,31 @@ class Database:
                 """
             )
             await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS price_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    wish_id INTEGER NOT NULL,
+                    price REAL NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'TL',
+                    channel TEXT NOT NULL DEFAULT '',
+                    recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS missed_deals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    wish_query TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    message_link TEXT NOT NULL DEFAULT '',
+                    reason TEXT NOT NULL DEFAULT '',
+                    snippet TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            await db.execute(
                 "INSERT OR IGNORE INTO state (key, value) VALUES ('paused', '0')"
             )
             await db.commit()
@@ -226,6 +251,130 @@ class Database:
                 (limit,),
             )
             rows = await cursor.fetchall()
+            return [
+                (
+                    int(r[0]),
+                    str(r[1]),
+                    str(r[2]),
+                    str(r[3]),
+                    str(r[4]),
+                    str(r[5]),
+                )
+                for r in rows
+            ]
+
+    async def is_muted_only(self) -> bool:
+        """Returns True if temporarily muted (/mute) and not manually paused (/pause)."""
+        if await self.is_paused():
+            return False
+        muted_until = await self.get_muted_until()
+        if not muted_until:
+            return False
+        return muted_until > datetime.now(timezone.utc)
+
+    async def record_price(
+        self,
+        wish_id: int,
+        price: float,
+        currency: str = "TL",
+        channel: str = "",
+    ) -> None:
+        if price <= 0:
+            return
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT INTO price_history (wish_id, price, currency, channel)
+                VALUES (?, ?, ?, ?)
+                """,
+                (wish_id, float(price), currency.upper(), channel),
+            )
+            await db.commit()
+
+    async def get_price_stats(
+        self, wish_id: int, currency: str = "TL"
+    ) -> dict[str, float | None]:
+        """Returns min_30d, min_180d, and last_price for a wish_id in the given currency."""
+        async with aiosqlite.connect(self.db_path) as db:
+            cur_30 = await db.execute(
+                """
+                SELECT MIN(price) FROM price_history
+                WHERE wish_id = ? AND currency = ?
+                  AND recorded_at >= datetime('now', '-30 days')
+                """,
+                (wish_id, currency.upper()),
+            )
+            min_30d = (await cur_30.fetchone())[0]
+
+            cur_180 = await db.execute(
+                """
+                SELECT MIN(price) FROM price_history
+                WHERE wish_id = ? AND currency = ?
+                  AND recorded_at >= datetime('now', '-180 days')
+                """,
+                (wish_id, currency.upper()),
+            )
+            min_180d = (await cur_180.fetchone())[0]
+
+            cur_last = await db.execute(
+                """
+                SELECT price FROM price_history
+                WHERE wish_id = ? AND currency = ?
+                ORDER BY id DESC LIMIT 1
+                """,
+                (wish_id, currency.upper()),
+            )
+            last_row = await cur_last.fetchone()
+            last_price = float(last_row[0]) if last_row else None
+
+            return {
+                "min_30d": float(min_30d) if min_30d is not None else None,
+                "min_180d": float(min_180d) if min_180d is not None else None,
+                "last_price": last_price,
+            }
+
+    async def record_missed_deal(
+        self,
+        wish_query: str,
+        channel: str,
+        message_link: str,
+        reason: str,
+        snippet: str,
+    ) -> int:
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                """
+                INSERT INTO missed_deals (wish_query, channel, message_link, reason, snippet)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (wish_query, channel, message_link, reason, snippet[:300]),
+            )
+            await db.commit()
+            return cursor.lastrowid or 0
+
+    async def pop_missed_deals(
+        self, limit: int = 20
+    ) -> list[tuple[int, str, str, str, str, str]]:
+        """Fetches and deletes pending missed deals atomically."""
+        async with aiosqlite.connect(self.db_path) as db:
+            cursor = await db.execute(
+                """
+                SELECT id, wish_query, channel, message_link, reason, created_at
+                FROM missed_deals
+                ORDER BY id ASC
+                LIMIT ?
+                """,
+                (limit,),
+            )
+            rows = await cursor.fetchall()
+            if rows:
+                ids = [int(r[0]) for r in rows]
+                placeholders = ",".join("?" for _ in ids)
+                await db.execute(
+                    f"DELETE FROM missed_deals WHERE id IN ({placeholders})",
+                    ids,
+                )
+                await db.commit()
             return [
                 (
                     int(r[0]),
