@@ -24,7 +24,10 @@ SignalDeal, kendi bilgisayarında (veya sunucunda) çalışan açık kaynaklı b
 - **Tam Türkçe & İngilizce Desteği (`LANGUAGE=tr` / `en`):** `.env` dosyasındaki tek bir satırla botun tüm menüsü, cevapları ve AI notları Türkçe veya İngilizce olur.
 - **Açık ve Gizli Kanal Desteği:** Hem `@kanaladi` hem de gizli kanalların `-100...` ID'si ile çalışır.
 - **Akıllı Maliyet Koruması:** Aynı indirim 4 farklı kanalda paylaşılsa bile yapay zekaya sadece 1 kez sorar.
-- **Pratik Kullanım:** Listeden tek tıkla silme butonları, `/sustur 2s`, `/gecmis` ve `/test` ile anında deneme.
+- **Link Çözme & Anlık Stok Doğrulama:** `amzn.to`, `onu.al`, `app.hb.biz` gibi kısa linkleri çözer; bildirim öncesi ürünün stok durumunu (`✅ Stokta` / `⚠️ Tükenmiş Olabilir`) kontrol eder.
+- **Fiyat Geçmişi Hafızası:** Yakalanan ürünlerin fiyatlarını kaydeder; son 30/180 günün en düşük fiyatı veya düşüş yüzdesi bilgilerini bildirime ekler.
+- **Acil Alarm (`!acil`) & Susturma Özeti:** `!acil` etiketli ürünlerde tekrarlı uyarı gönderir; `/sustur` sırasında yakalanan fırsatları susturma bitiminde veya `/ozet` ile tek mesajda sunar.
+- **Pratik Kullanım:** Listeden tek tıkla silme butonları, `/sustur 2s`, `/ozet`, `/gecmis` ve `/test` ile anında deneme.
 
 ---
 
@@ -117,6 +120,7 @@ Artık Telegram'dan kendi oluşturduğun bota girip:
 | `/kanalsil <@kanal>` | `/removechannel <@ch>` | Kanal takibini bırak |
 | `/test <metin>` | `/test <text>` | Örnek bir indirim mesajını AI ile anında test et |
 | `/gecmis` | `/history` | Son yakalanan 10 fırsatı gör |
+| `/ozet` | `/summary` | Susturma sırasında kaçırılan fırsatları özetle |
 | `/sustur <2s>` | `/mute <2h>` | Bildirimleri geçici sustur (`30dk`, `2s`, `1g`) |
 | `/duraklat` / `/devam` | `/pause` / `/resume` | Bildirimleri duraklat veya devam ettir |
 
