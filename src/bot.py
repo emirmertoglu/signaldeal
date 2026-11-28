@@ -85,26 +85,12 @@ async def cmd_list(message: Message, db: Database) -> None:
         return
 
     lines = [t("wishlist_header")]
-    buttons: list[list[InlineKeyboardButton]] = []
     for wid, query in wishes:
         lines.append(f"• <b>#{wid}</b> — {html.escape(query)}")
-        buttons.append(
-            [
-                InlineKeyboardButton(
-                    text=t("btn_edit_item", wish_id=wid),
-                    callback_data=f"edit_wish:{wid}",
-                ),
-                InlineKeyboardButton(
-                    text=t("btn_remove_item", wish_id=wid),
-                    callback_data=f"rm_wish:{wid}",
-                ),
-            ]
-        )
 
     await message.answer(
         "\n".join(lines),
         parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
     )
 
 
