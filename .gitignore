@@ -8,3 +8,4 @@ data/
 *.session
 *.session-journal
 .DS_Store
+.gemini/
