@@ -17,6 +17,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "<b>Smart Tools &amp; Control:</b>\n"
             "• <code>/test &lt;sample deal text&gt;</code> — Test AI matching against your wishlist\n"
             "• <code>/history</code> — Show recent matched deals\n"
+            "• <code>/summary</code> — Summarize deals missed while muted\n"
             "• <code>/mute &lt;duration&gt;</code> — Temporarily mute (e.g. <code>30m</code>, <code>2h</code>, <code>1d</code>)\n"
             "• <code>/pause</code> / <code>/resume</code> — Pause or resume notifications"
         ),
@@ -103,6 +104,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "<b>Akıllı Araçlar &amp; Kontrol:</b>\n"
             "• <code>/test &lt;örnek indirim mesajı&gt;</code> — AI eşleştirmesini anında test et\n"
             "• <code>/gecmis</code> — Son yakalanan fırsatları gör\n"
+            "• <code>/ozet</code> — Susturma sırasında kaçırılan fırsatları özetle\n"
             "• <code>/sustur &lt;süre&gt;</code> — Geçici sustur (ör. <code>30dk</code>, <code>2s</code>, <code>1g</code>)\n"
             "• <code>/duraklat</code> / <code>/devam</code> — Bildirimleri durdur veya devam ettir"
         ),
@@ -205,6 +207,7 @@ def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
             BotCommand(command="kanalsil", description="Kanal takibini bırak"),
             BotCommand(command="test", description="Örnek mesajı AI ile test et"),
             BotCommand(command="gecmis", description="Son yakalanan fırsatları gör"),
+            BotCommand(command="ozet", description="Susturma sırasında kaçırılan fırsatları özetle"),
             BotCommand(command="sustur", description="Bildirimleri süreli sustur (ör. 2s)"),
             BotCommand(command="duraklat", description="Bildirimleri duraklat"),
             BotCommand(command="devam", description="Bildirimlere devam et"),
@@ -220,6 +223,7 @@ def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
         BotCommand(command="removechannel", description="Stop monitoring a channel"),
         BotCommand(command="test", description="Test AI matching on sample text"),
         BotCommand(command="history", description="Show recent matched deals"),
+        BotCommand(command="summary", description="Summarize deals missed while muted"),
         BotCommand(command="mute", description="Temporarily mute notifications (e.g. 2h)"),
         BotCommand(command="pause", description="Pause deal notifications"),
         BotCommand(command="resume", description="Resume deal notifications"),
