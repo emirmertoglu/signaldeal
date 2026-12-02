@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     tg_api_hash: str
     tg_session_name: str = "data/signaldeal_session"
     allowed_user_id: int
+    extra_notify_ids: Annotated[list[int], NoDecode] = []
 
     language: Literal["en", "tr"] = "en"
 
@@ -33,6 +34,31 @@ class Settings(BaseSettings):
             if lowered in ("en", "tr"):
                 return lowered
         return "en"
+
+
+    @field_validator("extra_notify_ids", mode="before")
+    @classmethod
+    def parse_extra_notify_ids(cls, value: object) -> list[int]:
+        if value is None or value == "":
+            return []
+        if isinstance(value, int):
+            return [value]
+        if isinstance(value, str):
+            return [int(item.strip()) for item in value.split(",") if item.strip()]
+        if isinstance(value, list):
+            return [int(item) for item in value]
+        return []
+
+    @property
+    def notify_user_ids(self) -> list[int]:
+        """Return deduplicated list of user IDs that should receive deal alerts."""
+        seen: set[int] = set()
+        result: list[int] = []
+        for uid in (self.allowed_user_id, *self.extra_notify_ids):
+            if uid not in seen:
+                seen.add(uid)
+                result.append(uid)
+        return result
 
 
 def load_settings() -> Settings:

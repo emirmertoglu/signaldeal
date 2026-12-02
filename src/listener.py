@@ -51,6 +51,23 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
     )
     dedup = DealDeduplicator()
 
+    async def _notify_all(
+        text: str,
+        owner_reply_markup: InlineKeyboardMarkup | None = None,
+    ) -> None:
+        for chat_id in settings.notify_user_ids:
+            markup = owner_reply_markup if chat_id == settings.allowed_user_id else None
+            try:
+                await bot.send_message(
+                    chat_id=chat_id,
+                    text=text,
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                    reply_markup=markup,
+                )
+            except Exception as exc:
+                logger.warning("Failed to send notification to %s: %s", chat_id, exc)
+
     @client.on(events.NewMessage)
     async def on_new_message(event: events.NewMessage.Event) -> None:
         is_paused = await db.is_effectively_paused()
@@ -178,23 +195,11 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
                 ]
             )
 
-        await bot.send_message(
-            chat_id=settings.allowed_user_id,
-            text=notification,
-            parse_mode="HTML",
-            disable_web_page_preview=True,
-            reply_markup=reply_markup,
-        )
+        await _notify_all(notification, owner_reply_markup=reply_markup)
         if is_urgent:
             async def _repeat_urgent() -> None:
                 await asyncio.sleep(10)
-                await bot.send_message(
-                    chat_id=settings.allowed_user_id,
-                    text=notification,
-                    parse_mode="HTML",
-                    disable_web_page_preview=True,
-                    reply_markup=reply_markup,
-                )
+                await _notify_all(notification, owner_reply_markup=reply_markup)
             asyncio.create_task(_repeat_urgent())
 
     async def _missed_summary_loop() -> None:
@@ -217,12 +222,7 @@ def create_listener(db: Database, bot: Bot) -> TelegramClient:
                     if link:
                         item += f" (<a href='{html.escape(link)}'>🔗</a>)"
                     lines.append(item)
-                await bot.send_message(
-                    chat_id=settings.allowed_user_id,
-                    text="\n".join(lines),
-                    parse_mode="HTML",
-                    disable_web_page_preview=True,
-                )
+                await _notify_all("\n".join(lines))
             except Exception as exc:
                 logger.debug("Missed summary loop error: %s", exc)
 
