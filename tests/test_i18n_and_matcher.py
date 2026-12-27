@@ -75,3 +75,57 @@ async def test_evaluate_deal_mocked():
     assert res.matched is True
     assert res.wish_id == 1
     assert "M5 Max" in res.reason
+
+
+@pytest.mark.asyncio
+async def test_evaluate_deal_normalizes_currency_and_sanitizes_prices():
+    def _mock_resp(payload: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=payload))]
+        )
+
+    # 1) Normalizes alias currency and parses string price cleanly
+    with patch(
+        "src.ai_matcher.acompletion",
+        new=AsyncMock(
+            return_value=_mock_resp(
+                '{"match": true, "wish_id": 1, "price": "35.000", "currency": "₺", "reason": "Checkout price"}'
+            )
+        ),
+    ) as mock_call:
+        res = await evaluate_deal("PS5 Pro sepette 35.000 TL", [(1, "PS5 Pro")], lang="tr")
+        system_msg = mock_call.await_args.kwargs["messages"][0]["content"]
+        assert "Respect price limits" not in system_msg
+        assert "installment" in system_msg.lower()
+        assert "strikethrough" in system_msg.lower() or "old" in system_msg.lower()
+    assert res.matched is True
+    assert res.price == 35000.0
+    assert res.currency == "TL"
+
+    # 2) Normalizes $ and € aliases
+    with patch(
+        "src.ai_matcher.acompletion",
+        new=AsyncMock(
+            return_value=_mock_resp(
+                '{"match": true, "wish_id": 2, "price": 599.5, "currency": "$", "reason": "Monitor deal"}'
+            )
+        ),
+    ):
+        res_usd = await evaluate_deal("OLED Monitor $599.50", [(2, "OLED Monitor")], lang="en")
+    assert res_usd.price == 599.5
+    assert res_usd.currency == "USD"
+
+    # 3) Sanitizes zero, negative, boolean, and invalid prices to None without dropping match
+    for bad_price in ("0", "-150", "true", '"N/A"'):
+        with patch(
+            "src.ai_matcher.acompletion",
+            new=AsyncMock(
+                return_value=_mock_resp(
+                    f'{{"match": true, "wish_id": 1, "price": {bad_price}, "currency": "TRY", "reason": "Matched"}}'
+                )
+            ),
+        ):
+            res_bad = await evaluate_deal("PS5 Pro deal", [(1, "PS5 Pro")], lang="en")
+        assert res_bad.matched is True
+        assert res_bad.price is None
+        assert res_bad.currency == "TL"
