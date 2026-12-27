@@ -44,6 +44,8 @@ _NUMERIC_CHARS_RE = re.compile(r"^\d[\d.,]*$")
 class TargetDecisionStatus(str, Enum):
     NO_TARGET = "no_target"
     TARGET_MET = "target_met"
+    PRICE_MISSING = "price_missing"
+    CURRENCY_MISMATCH = "currency_mismatch"
     ABOVE_TARGET = "above_target"
 
 
@@ -198,9 +200,14 @@ def evaluate_target_price(
     default_currency: str = "TL",
 ) -> TargetDecision:
     """Deterministically decide whether a matched deal satisfies a wish's target price."""
+    valid_deal_price = (
+        deal_price
+        if deal_price is not None and math.isfinite(deal_price) and deal_price > 0
+        else None
+    )
     norm_deal_currency = (
         normalize_currency(deal_currency, default=default_currency)
-        if deal_price is not None
+        if valid_deal_price is not None
         else None
     )
 
@@ -208,24 +215,39 @@ def evaluate_target_price(
         return TargetDecision(
             status=TargetDecisionStatus.NO_TARGET,
             should_notify=True,
-            deal_price=deal_price,
+            deal_price=valid_deal_price,
             deal_currency=norm_deal_currency,
         )
 
     norm_target_currency = normalize_currency(target_currency, default=default_currency)
 
-    if (
-        deal_price is not None
-        and deal_price > 0
-        and norm_deal_currency == norm_target_currency
-        and deal_price <= target_price
-    ):
+    if valid_deal_price is None:
+        return TargetDecision(
+            status=TargetDecisionStatus.PRICE_MISSING,
+            should_notify=True,
+            target_price=target_price,
+            target_currency=norm_target_currency,
+            deal_price=None,
+            deal_currency=None,
+        )
+
+    if norm_deal_currency != norm_target_currency:
+        return TargetDecision(
+            status=TargetDecisionStatus.CURRENCY_MISMATCH,
+            should_notify=True,
+            target_price=target_price,
+            target_currency=norm_target_currency,
+            deal_price=valid_deal_price,
+            deal_currency=norm_deal_currency,
+        )
+
+    if valid_deal_price <= target_price:
         return TargetDecision(
             status=TargetDecisionStatus.TARGET_MET,
             should_notify=True,
             target_price=target_price,
             target_currency=norm_target_currency,
-            deal_price=deal_price,
+            deal_price=valid_deal_price,
             deal_currency=norm_deal_currency,
         )
 
@@ -234,7 +256,7 @@ def evaluate_target_price(
         should_notify=False,
         target_price=target_price,
         target_currency=norm_target_currency,
-        deal_price=deal_price,
+        deal_price=valid_deal_price,
         deal_currency=norm_deal_currency,
     )
 

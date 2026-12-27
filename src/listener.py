@@ -12,7 +12,12 @@ from .ai_matcher import evaluate_deal
 from .db import Database, format_channel_display
 from .i18n import current_language, t
 from .stock_checker import check_stock
-from .target_price import TargetDecisionStatus, evaluate_target_price, format_price
+from .target_price import (
+    TargetDecision,
+    TargetDecisionStatus,
+    evaluate_target_price,
+    format_price,
+)
 from .url_resolver import resolve_first_product_link
 
 logger = logging.getLogger(__name__)
@@ -62,6 +67,40 @@ async def _notify_all(
             )
         except Exception as exc:
             logger.warning("Failed to send notification to %s: %s", chat_id, exc)
+
+
+def _format_target_badge(decision: TargetDecision, lang: str) -> str | None:
+    if decision.target_price is None or decision.target_currency is None:
+        return None
+    target_str = html.escape(
+        format_price(decision.target_price, decision.target_currency, lang=lang)
+    )
+    if (
+        decision.status is TargetDecisionStatus.TARGET_MET
+        and decision.deal_price is not None
+        and decision.deal_currency is not None
+    ):
+        price_str = html.escape(
+            format_price(decision.deal_price, decision.deal_currency, lang=lang)
+        )
+        return t("target_hit_badge", lang=lang, price=price_str, target=target_str)
+    if decision.status is TargetDecisionStatus.PRICE_MISSING:
+        return t("target_price_missing_badge", lang=lang, target=target_str)
+    if (
+        decision.status is TargetDecisionStatus.CURRENCY_MISMATCH
+        and decision.deal_price is not None
+        and decision.deal_currency is not None
+    ):
+        price_str = html.escape(
+            format_price(decision.deal_price, decision.deal_currency, lang=lang)
+        )
+        return t(
+            "target_currency_mismatch_badge",
+            lang=lang,
+            price=price_str,
+            target=target_str,
+        )
+    return None
 
 
 async def handle_deal_message(
@@ -121,25 +160,9 @@ async def handle_deal_message(
     # 1) Resolve short links & check stock
     resolved = await resolve_first_product_link(text, extra_urls=entity_urls)
     extra_badges: list[str] = []
-    if (
-        decision.status is TargetDecisionStatus.TARGET_MET
-        and decision.deal_price is not None
-        and decision.deal_currency is not None
-        and decision.target_price is not None
-        and decision.target_currency is not None
-    ):
-        lang = current_language()
-        extra_badges.append(
-            t(
-                "target_hit_badge",
-                price=html.escape(
-                    format_price(decision.deal_price, decision.deal_currency, lang=lang)
-                ),
-                target=html.escape(
-                    format_price(decision.target_price, decision.target_currency, lang=lang)
-                ),
-            )
-        )
+    target_badge = _format_target_badge(decision, lang=current_language())
+    if target_badge:
+        extra_badges.append(target_badge)
     if resolved is not None:
         stock = await check_stock(resolved.clean_url)
         if stock == "in_stock":
