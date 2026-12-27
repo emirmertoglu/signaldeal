@@ -107,7 +107,7 @@ Open your bot on Telegram, send `/start`, add a channel with `/addchannel @chann
 | `/addchannel <@ch>` | `/kanalekle <@kanal>` | Monitor a public (`@name`) or private (`-100id`) channel |
 | `/channels` | `/kanallar` | List monitored channels |
 | `/removechannel <@ch>` | `/kanalsil <@kanal>` | Stop monitoring a channel |
-| `/test <text>` | `/test <metin>` | Dry-run a sample deal text against your AI |
+| `/test <text>` | `/test <metin>` | Dry-run AI matching and deterministic target price filtering on a sample deal |
 | `/history` | `/gecmis` | Show the last 10 matched deals |
 | `/summary` | `/ozet` | Summarize deals missed while muted |
 | `/mute <2h>` | `/sustur <2s>` | Temporarily mute notifications (`30m`, `2h`, `1d`) |

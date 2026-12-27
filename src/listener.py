@@ -10,14 +10,9 @@ from telethon import TelegramClient, events
 from . import config
 from .ai_matcher import evaluate_deal
 from .db import Database, format_channel_display
-from .i18n import current_language, t
+from .i18n import current_language, format_target_badge, t
 from .stock_checker import check_stock
-from .target_price import (
-    TargetDecision,
-    TargetDecisionStatus,
-    evaluate_target_price,
-    format_price,
-)
+from .target_price import evaluate_target_price
 from .url_resolver import resolve_first_product_link
 
 logger = logging.getLogger(__name__)
@@ -69,34 +64,6 @@ async def _notify_all(
             logger.warning("Failed to send notification to %s: %s", chat_id, exc)
 
 
-def _format_target_badge(decision: TargetDecision, lang: str) -> str | None:
-    if decision.target_price is None or decision.target_currency is None:
-        return None
-    target_str = format_price(decision.target_price, decision.target_currency, lang=lang)
-    if (
-        decision.status is TargetDecisionStatus.TARGET_MET
-        and decision.deal_price is not None
-        and decision.deal_currency is not None
-    ):
-        price_str = format_price(decision.deal_price, decision.deal_currency, lang=lang)
-        return t("target_hit_badge", lang=lang, price=price_str, target=target_str)
-    if decision.status is TargetDecisionStatus.PRICE_MISSING:
-        return t("target_price_missing_badge", lang=lang, target=target_str)
-    if (
-        decision.status is TargetDecisionStatus.CURRENCY_MISMATCH
-        and decision.deal_price is not None
-        and decision.deal_currency is not None
-    ):
-        price_str = format_price(decision.deal_price, decision.deal_currency, lang=lang)
-        return t(
-            "target_currency_mismatch_badge",
-            lang=lang,
-            price=price_str,
-            target=target_str,
-        )
-    return None
-
-
 async def handle_deal_message(
     db: Database,
     bot: Bot,
@@ -143,7 +110,7 @@ async def handle_deal_message(
         return
 
     lang = current_language()
-    target_badge = _format_target_badge(decision, lang=lang)
+    target_badge = format_target_badge(decision, lang=lang)
     msg_link = f"https://t.me/{username}/{message_id}" if username else ""
     channel_disp = format_channel_display(matched_channel)
 
