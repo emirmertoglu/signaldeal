@@ -19,7 +19,7 @@ SignalDeal, kendi bilgisayarında (veya sunucunda) çalışan açık kaynaklı b
 
 ## ✨ Özellikler
 
-- **Akıllı Yapay Zeka Eşleştirmesi & Deterministik Hedef Fiyat:** Listene `Macbook Pro M5 Pro+` (her fırsatta bildir) veya `PS5 Pro < 35.000 TL` / `4K Monitör <= 600$` (yalnızca hedef fiyata ulaşınca bildir) ekleyebilirsin. AI ürün eşleştirme ve nihai ödeme fiyatını çıkarma işini yapar; hedef fiyat karşılaştırması (`fiyat <= hedef`) kod tarafında deterministik çalışır. (Varsayılan para birimi `TL`, `.env` üzerinden `DEFAULT_CURRENCY` ile değiştirilebilir.)
+- **Akıllı Yapay Zeka Eşleştirmesi & Deterministik Hedef Fiyat:** Listene `Macbook Pro M5 Pro+` (her fırsatta bildir) veya `PS5 Pro < 35.000 TL` / `4K Monitör <= 600$` (yalnızca hedef fiyata ulaşınca bildir) ekleyebilirsin. AI ürün eşleştirme ve nihai ödeme fiyatını çıkarma işini yapar; hedef fiyat karşılaştırması (`fiyat <= hedef`) kod tarafında deterministik çalışır. Mesajda fiyat yoksa veya farklı para birimi varsa fırsat kaçmasın diye `⚠️` uyarı rozetiyle bildirilir. (Varsayılan para birimi `TL`, `.env` üzerinden `DEFAULT_CURRENCY` ile değiştirilebilir.)
 - **Kendi Yapay Zekanı Kullan (BYO-AI):** Google Gemini (ücretsiz katman mevcut), OpenAI veya bilgisayarında çalışan tamamen ücretsiz **Ollama** modellerini destekler.
 - **Tam Türkçe & İngilizce Desteği (`LANGUAGE=tr` / `en`):** `.env` dosyasındaki tek bir satırla botun tüm menüsü, cevapları ve AI notları Türkçe veya İngilizce olur.
 - **Açık ve Gizli Kanal Desteği:** Hem `@kanaladi` hem de gizli kanalların `-100...` ID'si ile çalışır.

@@ -17,7 +17,7 @@ SignalDeal is an open-source, self-hosted **anti-FOMO Telegram deal sniper**. In
 
 ## ✨ Features
 
-- **Semantic AI Matching & Deterministic Target Prices:** Add needs like `Macbook Pro M5 Pro+` (always notify) or `27 inch 4K OLED Monitor < 600$` / `PS5 Pro <= 35.000 TL` (notify only when checkout price reaches your target). AI handles semantic matching and final checkout price extraction, while deterministic code enforces `price <= target_price` reliably.
+- **Semantic AI Matching & Deterministic Target Prices:** Add needs like `Macbook Pro M5 Pro+` (always notify) or `27 inch 4K OLED Monitor < 600$` / `PS5 Pro <= 35.000 TL` (notify only when checkout price reaches your target). AI handles semantic matching and final checkout price extraction, while deterministic code enforces `price <= target_price` reliably — failing open with a `⚠️` warning badge if a deal omits its price or uses a different currency.
 - **Bring Your Own AI (BYO-AI):** Powered by `litellm` — use Google Gemini, OpenAI, Anthropic, or a free local **Ollama** model.
 - **Bilingual (`LANGUAGE=en` / `LANGUAGE=tr`):** Switch the entire bot interface, Telegram `/` command menu, and AI notes between English and Turkish with a single `.env` setting.
 - **Public & Private Channels:** Monitor public channels (`@channelname`) and private channels (`-100...` ID).

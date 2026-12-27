@@ -474,3 +474,130 @@ async def test_bot_target_command_and_target_preserving_edit(tmp_path, monkeypat
     msg_missing = SimpleNamespace(text="/target 999 500$", answer=AsyncMock())
     await cmd_target(msg_missing, db)
     assert "#999" in msg_missing.answer.await_args.args[0]
+
+
+def test_evaluate_target_price_fail_open_warnings() -> None:
+    missing = evaluate_target_price(
+        target_price=35000.0,
+        target_currency="TL",
+        deal_price=None,
+        deal_currency="TL",
+    )
+    assert missing.status is TargetDecisionStatus.PRICE_MISSING
+    assert missing.should_notify is True
+    assert missing.target_price == 35000.0
+    assert missing.target_currency == "TL"
+
+    non_positive = evaluate_target_price(
+        target_price=35000.0,
+        target_currency="TL",
+        deal_price=0.0,
+        deal_currency="TL",
+    )
+    assert non_positive.status is TargetDecisionStatus.PRICE_MISSING
+    assert non_positive.should_notify is True
+
+    mismatch = evaluate_target_price(
+        target_price=35000.0,
+        target_currency="TL",
+        deal_price=899.0,
+        deal_currency="$",
+    )
+    assert mismatch.status is TargetDecisionStatus.CURRENCY_MISMATCH
+    assert mismatch.should_notify is True
+    assert mismatch.deal_currency == "USD"
+    assert mismatch.target_currency == "TL"
+
+
+@pytest.mark.asyncio
+async def test_listener_fail_open_warnings_for_missing_price_and_currency_mismatch(
+    tmp_path, monkeypatch
+) -> None:
+    db = Database(str(tmp_path / "warnings.db"))
+    await db.init()
+    await db.add_channel("@deals")
+    wid = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+
+    monkeypatch.setattr(
+        "src.config.settings",
+        SimpleNamespace(
+            language="tr",
+            default_currency="TL",
+            allowed_user_id=1001,
+            notify_user_ids=[1001],
+        ),
+    )
+    bot = SimpleNamespace(send_message=AsyncMock())
+
+    # 1) Missing price -> notifies with warning badge, records match, keeps wish active
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="PS5 Pro linki", price=None, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=30,
+            text="PS5 Pro indirimde, fiyat için linke tıkla!",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 1
+    sent_missing = bot.send_message.await_args.kwargs["text"]
+    assert "⚠️" in sent_missing
+    assert "35.000 TL" in sent_missing
+    assert len(await db.list_recent_matches()) == 1
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+
+    # 2) Currency mismatch -> notifies with warning badge (EN check too), records match, keeps wish active
+    monkeypatch.setattr(
+        "src.config.settings",
+        SimpleNamespace(
+            language="en",
+            default_currency="TL",
+            allowed_user_id=1001,
+            notify_user_ids=[1001],
+        ),
+    )
+    bot.send_message.reset_mock()
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="US deal", price=899.0, currency="USD"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=31,
+            text="PS5 Pro $899 on Amazon US",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 1
+    sent_mismatch = bot.send_message.await_args.kwargs["text"]
+    assert "⚠️" in sent_mismatch
+    assert "899 USD" in sent_mismatch
+    assert "35,000 TL" in sent_mismatch
+    assert len(await db.list_recent_matches()) == 2
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
