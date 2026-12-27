@@ -9,10 +9,11 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     Message,
 )
+from . import config
 from .ai_matcher import evaluate_deal
-from .config import settings
 from .db import Database, format_channel_display, normalize_channel
-from .i18n import get_bot_commands, t
+from .i18n import current_language, get_bot_commands, t
+from .target_price import format_price, parse_wish_input
 
 router = Router()
 
@@ -47,13 +48,19 @@ async def register_commands(bot: Bot) -> None:
     await bot.set_my_commands(get_bot_commands())
 
 
+def _default_currency() -> str:
+    if config.settings is not None:
+        return config.settings.default_currency
+    return "TL"
+
+
 def setup_bot(db: Database) -> tuple[Bot, Dispatcher]:
-    bot = Bot(token=settings.bot_token)
+    bot = Bot(token=config.settings.bot_token)
     dp = Dispatcher()
 
     # Restrict all commands & callbacks to the self-hosted owner
-    router.message.filter(F.from_user.id == settings.allowed_user_id)
-    router.callback_query.filter(F.from_user.id == settings.allowed_user_id)
+    router.message.filter(F.from_user.id == config.settings.allowed_user_id)
+    router.callback_query.filter(F.from_user.id == config.settings.allowed_user_id)
     dp["db"] = db
     dp.include_router(router)
     return bot, dp
@@ -66,15 +73,34 @@ async def cmd_start(message: Message) -> None:
 
 @router.message(Command("add", "ekle"))
 async def cmd_add(message: Message, db: Database) -> None:
-    query = _extract_arg(message)
-    if not query:
+    raw_query = _extract_arg(message)
+    if not raw_query:
         await message.answer(t("usage_add"), parse_mode="HTML")
         return
-    wish_id = await db.add_wish(query)
-    await message.answer(
-        t("added_wish", wish_id=wish_id, query=html.escape(query)),
-        parse_mode="HTML",
+    parsed = parse_wish_input(raw_query, default_currency=_default_currency())
+    wish_id = await db.add_wish(
+        parsed.query,
+        target_price=parsed.target_price,
+        target_currency=parsed.target_currency,
     )
+    if parsed.target_price is not None and parsed.target_currency is not None:
+        formatted_target = format_price(
+            parsed.target_price, parsed.target_currency, lang=current_language()
+        )
+        await message.answer(
+            t(
+                "added_wish_with_target",
+                wish_id=wish_id,
+                query=html.escape(parsed.query),
+                target=html.escape(formatted_target),
+            ),
+            parse_mode="HTML",
+        )
+    else:
+        await message.answer(
+            t("added_wish", wish_id=wish_id, query=html.escape(parsed.query)),
+            parse_mode="HTML",
+        )
 
 
 @router.message(Command("list", "liste"))
@@ -84,9 +110,15 @@ async def cmd_list(message: Message, db: Database) -> None:
         await message.answer(t("empty_wishlist"), parse_mode="HTML")
         return
 
+    lang = current_language()
     lines = [t("wishlist_header")]
-    for wid, query in wishes:
-        lines.append(f"• <b>#{wid}</b> — {html.escape(query)}")
+    for wish in wishes:
+        line = f"• <b>#{wish.id}</b> — {html.escape(wish.query)}"
+        if wish.target_price is not None:
+            curr = wish.target_currency or _default_currency()
+            formatted_target = format_price(wish.target_price, curr, lang=lang)
+            line += f" (🎯 ≤ {html.escape(formatted_target)})"
+        lines.append(line)
 
     await message.answer(
         "\n".join(lines),
@@ -290,7 +322,7 @@ async def cmd_test(message: Message, db: Database) -> None:
     result = await evaluate_deal(sample, wishes)
     if result.matched:
         matched_query = next(
-            (q for wid, q in wishes if wid == result.wish_id), "Wishlist Match"
+            (w.query for w in wishes if w.id == result.wish_id), "Wishlist Match"
         )
         await message.answer(
             t(

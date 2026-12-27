@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
+import aiosqlite
 import pytest
-from src.db import Database, format_channel_display, normalize_channel
+from src.db import Database, Wish, format_channel_display, normalize_channel
 
 
 @pytest.mark.asyncio
@@ -10,16 +11,64 @@ async def test_wishes_crud(tmp_path):
 
     wid = await db.add_wish("Macbook Pro M5 Pro+")
     assert wid == 1
-    assert await db.list_wishes() == [(1, "Macbook Pro M5 Pro+")]
+    assert await db.list_wishes() == [
+        Wish(id=1, query="Macbook Pro M5 Pro+", target_price=None, target_currency=None)
+    ]
 
-    assert await db.get_wish(1) == (1, "Macbook Pro M5 Pro+")
-    assert await db.update_wish(1, "Macbook Pro M5 Pro+ < 90000 TL") is True
+    wid2 = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+    assert wid2 == 2
+    assert await db.get_wish(2) == Wish(
+        id=2, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+
+    assert await db.get_wish(1) == Wish(
+        id=1, query="Macbook Pro M5 Pro+", target_price=None, target_currency=None
+    )
+    assert await db.update_wish(1, "Macbook Pro M5 Pro+ 32GB") is True
     assert await db.update_wish(999, "Non-existent") is False
-    assert await db.list_wishes() == [(1, "Macbook Pro M5 Pro+ < 90000 TL")]
+    assert await db.get_wish(1) == Wish(
+        id=1, query="Macbook Pro M5 Pro+ 32GB", target_price=None, target_currency=None
+    )
 
     assert await db.remove_wish(1) is True
     assert await db.remove_wish(1) is False
-    assert await db.list_wishes() == []
+    assert await db.list_wishes() == [
+        Wish(id=2, query="PS5 Pro", target_price=35000.0, target_currency="TL")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_legacy_wishes_migration_preserves_existing_rows(tmp_path):
+    db_file = str(tmp_path / "legacy.db")
+    async with aiosqlite.connect(db_file) as conn:
+        await conn.execute(
+            """
+            CREATE TABLE wishes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                query TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        await conn.execute(
+            "INSERT INTO wishes (query) VALUES (?)", ("Macbook Pro < 600$",)
+        )
+        await conn.commit()
+
+    db = Database(db_file)
+    await db.init()
+    # Second init must be idempotent
+    await db.init()
+
+    wishes = await db.list_wishes()
+    assert wishes == [
+        Wish(id=1, query="Macbook Pro < 600$", target_price=None, target_currency=None)
+    ]
+
+    new_id = await db.add_wish("OLED Monitor", target_price=600.0, target_currency="USD")
+    assert await db.get_wish(new_id) == Wish(
+        id=new_id, query="OLED Monitor", target_price=600.0, target_currency="USD"
+    )
 
 
 @pytest.mark.asyncio

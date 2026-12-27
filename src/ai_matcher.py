@@ -3,12 +3,14 @@ import json
 import logging
 import os
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 import litellm
 from litellm import acompletion
 
 litellm.drop_params = True
 from . import config
+from .db import Wish
 from .i18n import t
 
 logger = logging.getLogger(__name__)
@@ -71,13 +73,20 @@ class MatchResult:
 
 async def evaluate_deal(
     message_text: str,
-    wishes: list[tuple[int, str]],
+    wishes: Sequence[Wish | tuple[int, str]],
     lang: str | None = None,
 ) -> MatchResult:
     if not wishes or not message_text.strip():
         return MatchResult(matched=False)
 
-    wishlist_str = "\n".join(f"- ID {wid}: {query}" for wid, query in wishes)
+    wishlist_lines = []
+    for item in wishes:
+        if isinstance(item, Wish):
+            wid, query = item.id, item.query
+        else:
+            wid, query = item
+        wishlist_lines.append(f"- ID {wid}: {query}")
+    wishlist_str = "\n".join(wishlist_lines)
     user_prompt = (
         f"Wishlist:\n{wishlist_str}\n\n"
         f"Incoming Deal Message:\n{message_text[:2000]}"

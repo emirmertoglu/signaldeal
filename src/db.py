@@ -1,6 +1,15 @@
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import aiosqlite
+
+
+@dataclass(frozen=True)
+class Wish:
+    id: int
+    query: str
+    target_price: float | None = None
+    target_currency: str | None = None
 
 
 def normalize_channel(channel: str) -> str:
@@ -31,10 +40,18 @@ class Database:
                 CREATE TABLE IF NOT EXISTS wishes (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     query TEXT NOT NULL,
+                    target_price REAL,
+                    target_currency TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """
             )
+            cur_cols = await db.execute("PRAGMA table_info(wishes)")
+            existing_cols = {str(row[1]) for row in await cur_cols.fetchall()}
+            if "target_price" not in existing_cols:
+                await db.execute("ALTER TABLE wishes ADD COLUMN target_price REAL")
+            if "target_currency" not in existing_cols:
+                await db.execute("ALTER TABLE wishes ADD COLUMN target_currency TEXT")
             await db.execute(
                 """
                 CREATE TABLE IF NOT EXISTS channels (
@@ -94,21 +111,35 @@ class Database:
             )
             await db.commit()
 
-    async def add_wish(self, query: str) -> int:
+    async def add_wish(
+        self,
+        query: str,
+        target_price: float | None = None,
+        target_currency: str | None = None,
+    ) -> int:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "INSERT INTO wishes (query) VALUES (?)", (query.strip(),)
+                "INSERT INTO wishes (query, target_price, target_currency) VALUES (?, ?, ?)",
+                (query.strip(), target_price, target_currency),
             )
             await db.commit()
             return cursor.lastrowid or 0
 
-    async def list_wishes(self) -> list[tuple[int, str]]:
+    async def list_wishes(self) -> list[Wish]:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "SELECT id, query FROM wishes ORDER BY id ASC"
+                "SELECT id, query, target_price, target_currency FROM wishes ORDER BY id ASC"
             )
             rows = await cursor.fetchall()
-            return [(int(r[0]), str(r[1])) for r in rows]
+            return [
+                Wish(
+                    id=int(r[0]),
+                    query=str(r[1]),
+                    target_price=float(r[2]) if r[2] is not None else None,
+                    target_currency=str(r[3]) if r[3] is not None else None,
+                )
+                for r in rows
+            ]
 
     async def remove_wish(self, wish_id: int) -> bool:
         async with aiosqlite.connect(self.db_path) as db:
@@ -118,13 +149,21 @@ class Database:
             await db.commit()
             return cursor.rowcount > 0
 
-    async def get_wish(self, wish_id: int) -> tuple[int, str] | None:
+    async def get_wish(self, wish_id: int) -> Wish | None:
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "SELECT id, query FROM wishes WHERE id = ?", (wish_id,)
+                "SELECT id, query, target_price, target_currency FROM wishes WHERE id = ?",
+                (wish_id,),
             )
             row = await cursor.fetchone()
-            return (int(row[0]), str(row[1])) if row else None
+            if not row:
+                return None
+            return Wish(
+                id=int(row[0]),
+                query=str(row[1]),
+                target_price=float(row[2]) if row[2] is not None else None,
+                target_currency=str(row[3]) if row[3] is not None else None,
+            )
 
     async def update_wish(self, wish_id: int, new_query: str) -> bool:
         async with aiosqlite.connect(self.db_path) as db:
