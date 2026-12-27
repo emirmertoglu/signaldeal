@@ -32,6 +32,15 @@ _STANDALONE_TARGET_RE = re.compile(
     re.IGNORECASE,
 )
 
+_INVALID_INLINE_TARGET_RE = re.compile(
+    r"(?:^|\s)(?:<=|<)\s*"
+    r"(?:(?:[$€₺]|USD|EUR|TRY|TL)\s*)?"
+    r"(?:-?\d[\d.,]*(?:\s*[kK])?)"
+    r"(?:\s*(?:[$€₺]|USD|EUR|TRY|TL))?"
+    r"(?=\s|$)",
+    re.IGNORECASE,
+)
+
 _CLEAR_TARGET_KEYWORDS = frozenset(
     {"clear", "kaldir", "kaldır", "sil", "remove", "none", "off", "yok", "0"}
 )
@@ -138,6 +147,26 @@ def parse_price_amount(raw: str) -> float | None:
     return value
 
 
+def _resolve_matched_currency(
+    pre: str | None,
+    post: str | None,
+    default_currency: str,
+) -> str | None:
+    if pre and post and normalize_currency(pre) != normalize_currency(post):
+        return None
+    return normalize_currency(post or pre, default=default_currency)
+
+
+def has_invalid_inline_target(raw_text: str) -> bool:
+    """Return True if input contains a non-positive or contradictory inline target expression."""
+    cleaned = (raw_text or "").strip()
+    if not cleaned:
+        return False
+    if not _INVALID_INLINE_TARGET_RE.search(cleaned):
+        return False
+    return parse_wish_input(cleaned).target_price is None
+
+
 def parse_wish_input(raw_text: str, default_currency: str = "TL") -> ParsedWishInput:
     """Extract an optional inline `< price` / `<= price` target from a wishlist query."""
     cleaned_raw = (raw_text or "").strip()
@@ -153,14 +182,18 @@ def parse_wish_input(raw_text: str, default_currency: str = "TL") -> ParsedWishI
     if amount is None:
         return ParsedWishInput(query=cleaned_raw)
 
+    currency = _resolve_matched_currency(
+        match.group("pre"), match.group("post"), default_currency
+    )
+    if currency is None:
+        return ParsedWishInput(query=cleaned_raw)
+
     before = cleaned_raw[: match.start()].strip()
     after = cleaned_raw[match.end() :].strip()
     cleaned_query = " ".join(part for part in (before, after) if part).strip()
     if not cleaned_query:
         return ParsedWishInput(query=cleaned_raw)
 
-    raw_currency = match.group("post") or match.group("pre")
-    currency = normalize_currency(raw_currency, default=default_currency)
     return ParsedWishInput(
         query=cleaned_query,
         target_price=amount,
@@ -183,8 +216,11 @@ def parse_target_arg(raw_arg: str, default_currency: str = "TL") -> ParsedTarget
     if amount is None:
         return None
 
-    raw_currency = match.group("post") or match.group("pre")
-    currency = normalize_currency(raw_currency, default=default_currency)
+    currency = _resolve_matched_currency(
+        match.group("pre"), match.group("post"), default_currency
+    )
+    if currency is None:
+        return None
     return ParsedTargetArg(
         clear=False,
         target_price=amount,
@@ -211,7 +247,13 @@ def evaluate_target_price(
         else None
     )
 
-    if target_price is None:
+    valid_target_price = (
+        target_price
+        if target_price is not None and math.isfinite(target_price) and target_price > 0
+        else None
+    )
+
+    if valid_target_price is None:
         return TargetDecision(
             status=TargetDecisionStatus.NO_TARGET,
             should_notify=True,
@@ -225,7 +267,7 @@ def evaluate_target_price(
         return TargetDecision(
             status=TargetDecisionStatus.PRICE_MISSING,
             should_notify=True,
-            target_price=target_price,
+            target_price=valid_target_price,
             target_currency=norm_target_currency,
             deal_price=None,
             deal_currency=None,
@@ -235,17 +277,17 @@ def evaluate_target_price(
         return TargetDecision(
             status=TargetDecisionStatus.CURRENCY_MISMATCH,
             should_notify=True,
-            target_price=target_price,
+            target_price=valid_target_price,
             target_currency=norm_target_currency,
             deal_price=valid_deal_price,
             deal_currency=norm_deal_currency,
         )
 
-    if valid_deal_price <= target_price:
+    if valid_deal_price <= valid_target_price:
         return TargetDecision(
             status=TargetDecisionStatus.TARGET_MET,
             should_notify=True,
-            target_price=target_price,
+            target_price=valid_target_price,
             target_currency=norm_target_currency,
             deal_price=valid_deal_price,
             deal_currency=norm_deal_currency,
@@ -254,7 +296,7 @@ def evaluate_target_price(
     return TargetDecision(
         status=TargetDecisionStatus.ABOVE_TARGET,
         should_notify=False,
-        target_price=target_price,
+        target_price=valid_target_price,
         target_currency=norm_target_currency,
         deal_price=valid_deal_price,
         deal_currency=norm_deal_currency,

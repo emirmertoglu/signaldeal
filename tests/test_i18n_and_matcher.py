@@ -129,3 +129,39 @@ async def test_evaluate_deal_normalizes_currency_and_sanitizes_prices():
         assert res_bad.matched is True
         assert res_bad.price is None
         assert res_bad.currency == "TL"
+
+    # 4) Parses currency-decorated price strings from LLMs, rejects installment/contradictory strings
+    with patch(
+        "src.ai_matcher.acompletion",
+        new=AsyncMock(
+            return_value=_mock_resp(
+                '{"match": true, "wish_id": 1, "price": "45.000 TL", "currency": "TL", "reason": "With suffix"}'
+            )
+        ),
+    ):
+        res_decorated = await evaluate_deal("PS5 Pro 45.000 TL", [(1, "PS5 Pro")], lang="tr")
+    assert res_decorated.price == 45000.0
+
+    with patch(
+        "src.ai_matcher.acompletion",
+        new=AsyncMock(
+            return_value=_mock_resp(
+                '{"match": true, "wish_id": 2, "price": "$599.50", "currency": "USD", "reason": "With prefix"}'
+            )
+        ),
+    ):
+        res_prefix = await evaluate_deal("Monitor $599.50", [(2, "Monitor")], lang="en")
+    assert res_prefix.price == 599.5
+
+    for ambiguous in ('"6x 6.500 TL"', '"$600 TL"'):
+        with patch(
+            "src.ai_matcher.acompletion",
+            new=AsyncMock(
+                return_value=_mock_resp(
+                    f'{{"match": true, "wish_id": 1, "price": {ambiguous}, "currency": "TL", "reason": "Ambiguous"}}'
+                )
+            ),
+        ):
+            res_amb = await evaluate_deal("PS5 Pro", [(1, "PS5 Pro")], lang="tr")
+        assert res_amb.matched is True
+        assert res_amb.price is None

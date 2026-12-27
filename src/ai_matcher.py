@@ -65,6 +65,14 @@ def extract_json_object(raw: str) -> dict:
         raise
 
 
+_AI_PRICE_STR_RE = re.compile(
+    r"^\s*(?:(?P<pre>[$€₺]|USD|EUR|TRY|TL)\s*)?"
+    r"(?P<amount>\d[\d.,]*(?:\s*[kK])?)"
+    r"(?:\s*(?P<post>[$€₺]|USD|EUR|TRY|TL))?\s*$",
+    re.IGNORECASE,
+)
+
+
 def _sanitize_extracted_price(raw_price: object) -> float | None:
     if raw_price is None or isinstance(raw_price, bool):
         return None
@@ -72,7 +80,14 @@ def _sanitize_extracted_price(raw_price: object) -> float | None:
         val = float(raw_price)
         return val if math.isfinite(val) and val > 0 else None
     if isinstance(raw_price, str):
-        return parse_price_amount(raw_price)
+        match = _AI_PRICE_STR_RE.match(raw_price)
+        if not match:
+            return None
+        pre = match.group("pre")
+        post = match.group("post")
+        if pre and post and normalize_currency(pre) != normalize_currency(post):
+            return None
+        return parse_price_amount(match.group("amount"))
     return None
 
 

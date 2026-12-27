@@ -38,6 +38,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "target_updated": "🎯 Target price for <b>#{wish_id}</b> set to <b>≤ {target}</b>.",
         "target_cleared": "🔔 Target price cleared for <b>#{wish_id}</b> (will notify on every match).",
+        "invalid_inline_target_hint": (
+            "⚠️ Invalid inline target price. Use a positive number (e.g. <code>&lt; 35000 TL</code>), "
+            "or run <code>/target {wish_id} clear</code> to remove the target."
+        ),
         "prompt_edit_wish": (
             "✏️ Send the new text for <b>#{wish_id}</b> (current: <i>{query}</i>).\n"
             "Send <code>/cancel</code> to abort."
@@ -142,6 +146,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "target_updated": "🎯 <b>#{wish_id}</b> için hedef fiyat <b>≤ {target}</b> olarak ayarlandı.",
         "target_cleared": "🔔 <b>#{wish_id}</b> için hedef fiyat kaldırıldı (her eşleşmede bildirim gider).",
+        "invalid_inline_target_hint": (
+            "⚠️ Geçersiz satır içi hedef fiyat. Pozitif bir sayı yaz (ör. <code>&lt; 35000 TL</code>) "
+            "veya hedefi kaldırmak için <code>/hedef {wish_id} kaldir</code> kullan."
+        ),
         "prompt_edit_wish": (
             "✏️ <b>#{wish_id}</b> için yeni metni yaz (mevcut: <i>{query}</i>).\n"
             "Vazgeçmek için <code>/iptal</code> yazabilirsin."

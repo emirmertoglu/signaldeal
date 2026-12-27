@@ -117,10 +117,11 @@ class Database:
         target_price: float | None = None,
         target_currency: str | None = None,
     ) -> int:
+        curr = target_currency if target_price is not None else None
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
                 "INSERT INTO wishes (query, target_price, target_currency) VALUES (?, ?, ?)",
-                (query.strip(), target_price, target_currency),
+                (query.strip(), target_price, curr),
             )
             await db.commit()
             return cursor.lastrowid or 0

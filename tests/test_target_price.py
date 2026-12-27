@@ -873,3 +873,81 @@ async def test_bot_test_command_covers_all_target_price_outcomes_as_dry_run(
     assert await db.pop_missed_deals() == []
     assert (await db.get_price_stats(wid_target, "TL"))["last_price"] is None
     assert (await db.get_price_stats(wid_plain, "TL"))["last_price"] is None
+
+
+def test_review_hardening_dual_currency_and_invalid_target_price() -> None:
+    # Contradictory dual currencies are rejected
+    assert parse_target_arg("$600 TL") is None
+    assert parse_wish_input("Monitor < $600 TL") == ParsedWishInput(
+        query="Monitor < $600 TL", target_price=None, target_currency=None
+    )
+    # Matching dual currency ($600 USD) still parses cleanly
+    assert parse_target_arg("$600 USD") == ParsedTargetArg(
+        clear=False, target_price=600.0, target_currency="USD"
+    )
+    # Corrupted non-positive or non-finite target_price fails safe as NO_TARGET
+    for bad_target in (0.0, -100.0, float("nan"), float("inf")):
+        dec = evaluate_target_price(
+            target_price=bad_target,
+            target_currency="TL",
+            deal_price=35000.0,
+            deal_currency="TL",
+        )
+        assert dec.status is TargetDecisionStatus.NO_TARGET
+        assert dec.should_notify is True
+
+
+@pytest.mark.asyncio
+async def test_review_hardening_listener_zero_price_and_edit_invalid_inline_target(
+    tmp_path, monkeypatch
+) -> None:
+    db = Database(str(tmp_path / "hardening.db"))
+    await db.init()
+    await db.add_channel("@deals")
+    wid = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+    await db.record_price(wid, 40000.0, "TL", "deals")
+
+    monkeypatch.setattr(
+        "src.config.settings",
+        SimpleNamespace(
+            language="tr",
+            default_currency="TL",
+            allowed_user_id=1001,
+            notify_user_ids=[1001],
+        ),
+    )
+
+    # 1) Zero deal price must NOT trigger "Son 6 ayın en düşüğü!" badge
+    bot = SimpleNamespace(send_message=AsyncMock())
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="Fiyat belirsiz", price=0.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=50,
+            text="PS5 Pro indirimde",
+            entity_urls=[],
+            is_muted=False,
+        )
+    sent = bot.send_message.await_args.kwargs["text"]
+    assert "⚠️ Fiyat tespit edilemedi" in sent
+    assert "en düşüğü" not in sent
+
+    # 2) /duzenle with invalid inline target (< 0 TL) warns and does NOT corrupt query
+    msg_bad_edit = SimpleNamespace(text=f"/duzenle {wid} PS5 Pro < 0 TL", answer=AsyncMock())
+    await cmd_edit(msg_bad_edit, db)
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+    assert f"/hedef {wid} kaldir" in msg_bad_edit.answer.await_args.args[0]
