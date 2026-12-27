@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 from collections.abc import Sequence
@@ -12,6 +13,7 @@ litellm.drop_params = True
 from . import config
 from .db import Wish
 from .i18n import t
+from .target_price import normalize_currency, parse_price_amount
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +40,11 @@ def _build_system_prompt(lang: str | None = None) -> str:
         "determine if the deal message is a GENUINE match for any item on the wishlist.\n\n"
         "Rules:\n"
         '- Match semantic intent (e.g. "Macbook Pro M5 Pro+" matches "Macbook Pro M5 Max", "M5 Pro 32GB", etc.).\n'
-        '- Respect price limits if specified (e.g. "< 600$").\n'
+        "- Do NOT reject a genuine product match based on price; target price filtering is handled separately.\n"
         "- REJECT accessories, cases, cables, screen protectors, or unrelated bundles when the user wants the main device.\n"
         f"- Write the short 1-sentence reason in {note_lang}.\n"
-        "- Extract the main product price as a number if clearly stated (otherwise null), and currency (e.g. 'TL', 'USD', 'EUR').\n"
+        "- Extract the main product's final one-time payable checkout price (including coupon or basket/cart discounts when stated) as a plain number with no thousands separators (e.g. 35000 or 1299.5, otherwise null), and currency (e.g. 'TL', 'USD', 'EUR').\n"
+        '- Strictly IGNORE old/strikethrough list prices and monthly installment amounts (e.g. "6x 6.500 TL").\n'
         "- Respond ONLY with valid JSON:\n"
         '  {"match": true, "wish_id": <int>, "price": <float|null>, "currency": "<str>", "reason": "<short 1-sentence reason>"}\n'
         "  or\n"
@@ -60,6 +63,17 @@ def extract_json_object(raw: str) -> dict:
         if match:
             return json.loads(match.group(0))
         raise
+
+
+def _sanitize_extracted_price(raw_price: object) -> float | None:
+    if raw_price is None or isinstance(raw_price, bool):
+        return None
+    if isinstance(raw_price, (int, float)):
+        val = float(raw_price)
+        return val if math.isfinite(val) and val > 0 else None
+    if isinstance(raw_price, str):
+        return parse_price_amount(raw_price)
+    return None
 
 
 @dataclass
@@ -127,14 +141,15 @@ async def evaluate_deal(
 
         if data.get("match") is True:
             wish_id = data.get("wish_id")
-            raw_price = data.get("price")
-            parsed_price: float | None = None
-            if raw_price is not None:
-                try:
-                    parsed_price = float(raw_price)
-                except (TypeError, ValueError):
-                    parsed_price = None
-            currency = str(data.get("currency") or "TL").upper()[:5]
+            parsed_price = _sanitize_extracted_price(data.get("price"))
+            default_currency = (
+                config.settings.default_currency if config.settings is not None else "TL"
+            )
+            raw_currency = data.get("currency")
+            currency = normalize_currency(
+                raw_currency if isinstance(raw_currency, str) else None,
+                default=default_currency,
+            )
             return MatchResult(
                 matched=True,
                 wish_id=int(wish_id) if wish_id is not None else None,

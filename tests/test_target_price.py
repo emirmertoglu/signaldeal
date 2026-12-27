@@ -324,3 +324,78 @@ async def test_listener_target_price_notify_suppress_and_lifecycle(tmp_path, mon
     sent_urgent = bot.send_message.await_args_list[0].kwargs["text"]
     assert "ACİL FIRSAT" in sent_urgent
     assert "🎯 Hedef Tuttu: 52.000 TL ≤ 55.000 TL" in sent_urgent
+
+
+@pytest.mark.asyncio
+async def test_listener_with_real_ai_matcher_hybrid_price_filtering(tmp_path, monkeypatch) -> None:
+    db = Database(str(tmp_path / "hybrid.db"))
+    await db.init()
+    await db.add_channel("@deals")
+    wid = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+
+    fake_settings = SimpleNamespace(
+        language="tr",
+        default_currency="TL",
+        allowed_user_id=1001,
+        notify_user_ids=[1001],
+        ai_model="gemini/gemini-3.5-flash-lite",
+        ai_api_key="",
+        ai_api_base=None,
+        ai_max_concurrency=3,
+    )
+    monkeypatch.setattr("src.config.settings", fake_settings)
+
+    bot = SimpleNamespace(send_message=AsyncMock())
+
+    # LLM returns semantic match with checkout price > target in TRY -> deterministic filter suppresses
+    over_resp = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content=f'{{"match": true, "wish_id": {wid}, "price": "41.500", "currency": "TRY", "reason": "Sepette indirim"}}'
+                )
+            )
+        ]
+    )
+    with (
+        patch("src.ai_matcher.acompletion", new=AsyncMock(return_value=over_resp)),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=20,
+            text="PS5 Pro 50.000 TL yerine kuponla 41.500 TL (6x 6.916 TL)",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 0
+
+    # LLM returns semantic match with checkout price <= target using ₺ -> notifies with normalized TL badge
+    hit_resp = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content=f'{{"match": true, "wish_id": {wid}, "price": 34500, "currency": "₺", "reason": "Kuponla hedef altinda"}}'
+                )
+            )
+        ]
+    )
+    with (
+        patch("src.ai_matcher.acompletion", new=AsyncMock(return_value=hit_resp)),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=21,
+            text="PS5 Pro 44.000 TL yerine kuponla 34.500 TL",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 1
+    assert "🎯 Hedef Tuttu: 34.500 TL ≤ 35.000 TL" in bot.send_message.await_args.kwargs["text"]
