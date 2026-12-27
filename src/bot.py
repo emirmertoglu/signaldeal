@@ -12,8 +12,13 @@ from aiogram.types import (
 from . import config
 from .ai_matcher import evaluate_deal
 from .db import Database, format_channel_display, normalize_channel
-from .i18n import current_language, get_bot_commands, t
-from .target_price import format_price, parse_target_arg, parse_wish_input
+from .i18n import current_language, format_target_badge, get_bot_commands, t
+from .target_price import (
+    evaluate_target_price,
+    format_price,
+    parse_target_arg,
+    parse_wish_input,
+)
 
 router = Router()
 
@@ -387,21 +392,53 @@ async def cmd_test(message: Message, db: Database) -> None:
 
     await message.answer(t("test_checking"))
     result = await evaluate_deal(sample, wishes)
-    if result.matched:
-        matched_query = next(
-            (w.query for w in wishes if w.id == result.wish_id), "Wishlist Match"
-        )
+    if not result.matched:
+        await message.answer(t("test_not_matched"), parse_mode="HTML")
+        return
+
+    matched_wish = next((w for w in wishes if w.id == result.wish_id), None)
+    matched_query = matched_wish.query if matched_wish is not None else "Wishlist Match"
+    lang = current_language()
+    decision = evaluate_target_price(
+        target_price=matched_wish.target_price if matched_wish is not None else None,
+        target_currency=matched_wish.target_currency if matched_wish is not None else None,
+        deal_price=result.price,
+        deal_currency=result.currency,
+        default_currency=_default_currency(),
+    )
+
+    if (
+        not decision.should_notify
+        and decision.deal_price is not None
+        and decision.deal_currency is not None
+        and decision.target_price is not None
+        and decision.target_currency is not None
+    ):
+        price_str = format_price(decision.deal_price, decision.deal_currency, lang=lang)
+        target_str = format_price(decision.target_price, decision.target_currency, lang=lang)
         await message.answer(
             t(
-                "test_matched",
+                "test_filtered_by_target",
                 wish_id=result.wish_id or 0,
                 query=html.escape(matched_query),
+                price=html.escape(price_str),
+                target=html.escape(target_str),
                 reason=html.escape(result.reason),
             ),
             parse_mode="HTML",
         )
-    else:
-        await message.answer(t("test_not_matched"), parse_mode="HTML")
+        return
+
+    reply = t(
+        "test_matched",
+        wish_id=result.wish_id or 0,
+        query=html.escape(matched_query),
+        reason=html.escape(result.reason),
+    )
+    badge = format_target_badge(decision, lang=lang)
+    if badge:
+        reply += f"\n{html.escape(badge)}"
+    await message.answer(reply, parse_mode="HTML")
 
 
 @router.message(F.text & ~F.text.startswith("/"))

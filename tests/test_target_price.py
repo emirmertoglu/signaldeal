@@ -3,7 +3,7 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 import pytest
 from src.ai_matcher import MatchResult
-from src.bot import cmd_add, cmd_edit, cmd_list, cmd_target
+from src.bot import cmd_add, cmd_edit, cmd_list, cmd_target, cmd_test
 from src.db import Database, Wish
 from src.listener import handle_deal_message
 from src.target_price import (
@@ -752,3 +752,124 @@ async def test_listener_above_target_records_price_history_and_filters_before_mu
     live_text = bot.send_message.await_args.kwargs["text"]
     assert "🎯 Hedef Tuttu: 33.000 TL ≤ 35.000 TL" in live_text
     assert "Son 6 ayın en düşüğü!" in live_text
+
+
+@pytest.mark.asyncio
+async def test_bot_test_command_covers_all_target_price_outcomes_as_dry_run(
+    tmp_path, monkeypatch
+) -> None:
+    db = Database(str(tmp_path / "bot_test_cmd.db"))
+    await db.init()
+    wid_plain = await db.add_wish("Macbook Pro M5")
+    wid_target = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+
+    monkeypatch.setattr(
+        "src.config.settings", SimpleNamespace(language="tr", default_currency="TL")
+    )
+
+    # 1) No semantic match
+    msg = SimpleNamespace(text="/test Kılıf 100 TL", answer=AsyncMock())
+    with patch("src.bot.evaluate_deal", new=AsyncMock(return_value=MatchResult(matched=False))):
+        await cmd_test(msg, db)
+    assert "EŞLEŞME YOK" in msg.answer.await_args_list[-1].args[0]
+
+    # 2) Targetless wish matches & notifies
+    msg = SimpleNamespace(text="/test Macbook Pro M5 90000 TL", answer=AsyncMock())
+    with patch(
+        "src.bot.evaluate_deal",
+        new=AsyncMock(
+            return_value=MatchResult(
+                matched=True, wish_id=wid_plain, reason="M5 eslesti", price=90000.0, currency="TL"
+            )
+        ),
+    ):
+        await cmd_test(msg, db)
+    reply = msg.answer.await_args_list[-1].args[0]
+    assert "EŞLEŞME BULUNDU" in reply
+    assert "Macbook Pro M5" in reply
+
+    # 3) Targeted wish: target met
+    msg = SimpleNamespace(text="/test PS5 Pro 34.000 TL", answer=AsyncMock())
+    with patch(
+        "src.bot.evaluate_deal",
+        new=AsyncMock(
+            return_value=MatchResult(
+                matched=True, wish_id=wid_target, reason="Ucuz", price=34000.0, currency="TL"
+            )
+        ),
+    ):
+        await cmd_test(msg, db)
+    reply = msg.answer.await_args_list[-1].args[0]
+    assert "EŞLEŞME BULUNDU" in reply
+    assert "🎯 Hedef Tuttu: 34.000 TL ≤ 35.000 TL" in reply
+
+    # 4) Targeted wish: missing price warning
+    msg = SimpleNamespace(text="/test PS5 Pro linkte", answer=AsyncMock())
+    with patch(
+        "src.bot.evaluate_deal",
+        new=AsyncMock(
+            return_value=MatchResult(
+                matched=True, wish_id=wid_target, reason="Linkte indirim", price=None, currency="TL"
+            )
+        ),
+    ):
+        await cmd_test(msg, db)
+    reply = msg.answer.await_args_list[-1].args[0]
+    assert "EŞLEŞME BULUNDU" in reply
+    assert "⚠️" in reply and "35.000 TL" in reply
+
+    # 5) Targeted wish: currency mismatch warning (verify EN too)
+    monkeypatch.setattr(
+        "src.config.settings", SimpleNamespace(language="en", default_currency="TL")
+    )
+    msg = SimpleNamespace(text="/test PS5 Pro $899", answer=AsyncMock())
+    with patch(
+        "src.bot.evaluate_deal",
+        new=AsyncMock(
+            return_value=MatchResult(
+                matched=True, wish_id=wid_target, reason="US listing", price=899.0, currency="USD"
+            )
+        ),
+    ):
+        await cmd_test(msg, db)
+    reply = msg.answer.await_args_list[-1].args[0]
+    assert "MATCH" in reply
+    assert "⚠️" in reply and "899 USD" in reply and "35,000 TL" in reply
+
+    # 6) Targeted wish: filtered out because deal_price > target_price (both EN and TR)
+    msg = SimpleNamespace(text="/test PS5 Pro 42000 TL", answer=AsyncMock())
+    with patch(
+        "src.bot.evaluate_deal",
+        new=AsyncMock(
+            return_value=MatchResult(
+                matched=True, wish_id=wid_target, reason="Over budget", price=42000.0, currency="TL"
+            )
+        ),
+    ):
+        await cmd_test(msg, db)
+    reply_en = msg.answer.await_args_list[-1].args[0]
+    assert "42,000 TL" in reply_en and "35,000 TL" in reply_en
+    assert "MATCH!" not in reply_en
+
+    monkeypatch.setattr(
+        "src.config.settings", SimpleNamespace(language="tr", default_currency="TL")
+    )
+    msg = SimpleNamespace(text="/test PS5 Pro 42000 TL", answer=AsyncMock())
+    with patch(
+        "src.bot.evaluate_deal",
+        new=AsyncMock(
+            return_value=MatchResult(
+                matched=True, wish_id=wid_target, reason="Bütçe üstü", price=42000.0, currency="TL"
+            )
+        ),
+    ):
+        await cmd_test(msg, db)
+    reply_tr = msg.answer.await_args_list[-1].args[0]
+    assert "42.000 TL" in reply_tr and "35.000 TL" in reply_tr
+    assert "EŞLEŞME BULUNDU" not in reply_tr
+
+    # Dry-run check: zero mutations to matches, price_history, missed_deals
+    assert await db.list_recent_matches() == []
+    assert await db.pop_missed_deals() == []
+    assert (await db.get_price_stats(wid_target, "TL"))["last_price"] is None
+    assert (await db.get_price_stats(wid_plain, "TL"))["last_price"] is None

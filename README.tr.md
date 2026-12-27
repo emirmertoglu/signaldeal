@@ -119,7 +119,7 @@ Artık Telegram'dan kendi oluşturduğun bota girip:
 | `/kanalekle <@kanal>` | `/addchannel <@ch>` | Açık (`@kanal`) veya gizli (`-100id`) kanal ekle |
 | `/kanallar` | `/channels` | Takip edilen kanalları listele |
 | `/kanalsil <@kanal>` | `/removechannel <@ch>` | Kanal takibini bırak |
-| `/test <metin>` | `/test <text>` | Örnek bir indirim mesajını AI ile anında test et |
+| `/test <metin>` | `/test <text>` | Örnek bir indirim mesajını AI ve hedef fiyat filtresiyle anında test et |
 | `/gecmis` | `/history` | Son yakalanan 10 fırsatı gör |
 | `/ozet` | `/summary` | Susturma sırasında kaçırılan fırsatları özetle |
 | `/sustur <2s>` | `/mute <2h>` | Bildirimleri geçici sustur (`30dk`, `2s`, `1g`) |

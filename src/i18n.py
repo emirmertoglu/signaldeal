@@ -1,5 +1,6 @@
 from aiogram.types import BotCommand
 from . import config
+from .target_price import TargetDecision, TargetDecisionStatus, format_price
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "en": {
@@ -65,6 +66,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "test_matched": (
             "✅ <b>MATCH!</b>\n"
             "📌 <b>Matched Need:</b> #{wish_id} — {query}\n"
+            "💡 <b>AI Note:</b> {reason}"
+        ),
+        "test_filtered_by_target": (
+            "🚫 <b>FILTERED BY TARGET PRICE</b>\n"
+            "📌 <b>Matched Need:</b> #{wish_id} — {query}\n"
+            "💰 <b>Price:</b> {price} &gt; <b>Target:</b> {target}\n"
             "💡 <b>AI Note:</b> {reason}"
         ),
         "test_not_matched": "❌ <b>NO MATCH.</b> Your AI filtered this message out.",
@@ -165,6 +172,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "📌 <b>Eşleşen İhtiyaç:</b> #{wish_id} — {query}\n"
             "💡 <b>AI Notu:</b> {reason}"
         ),
+        "test_filtered_by_target": (
+            "🚫 <b>HEDEF FİYAT ÜSTÜNDE (ELENDİ)</b>\n"
+            "📌 <b>Eşleşen İhtiyaç:</b> #{wish_id} — {query}\n"
+            "💰 <b>Fiyat:</b> {price} &gt; <b>Hedef:</b> {target}\n"
+            "💡 <b>AI Notu:</b> {reason}"
+        ),
         "test_not_matched": "❌ <b>EŞLEŞME YOK.</b> AI bu mesajı gürültü olarak eledi.",
         "deal_notification": (
             "🎯 <b>Fırsat Yakalandı!</b>\n"
@@ -213,6 +226,36 @@ def t(key: str, lang: str | None = None, **kwargs: object) -> str:
     selected = current_language(lang)
     template = TRANSLATIONS[selected].get(key) or TRANSLATIONS["en"][key]
     return template.format(**kwargs) if kwargs else template
+
+
+def format_target_badge(decision: TargetDecision, lang: str | None = None) -> str | None:
+    """Return a plain localized target-price status/warning badge for notifying decisions."""
+    if decision.target_price is None or decision.target_currency is None:
+        return None
+    selected = current_language(lang)
+    target_str = format_price(decision.target_price, decision.target_currency, lang=selected)
+    if (
+        decision.status is TargetDecisionStatus.TARGET_MET
+        and decision.deal_price is not None
+        and decision.deal_currency is not None
+    ):
+        price_str = format_price(decision.deal_price, decision.deal_currency, lang=selected)
+        return t("target_hit_badge", lang=selected, price=price_str, target=target_str)
+    if decision.status is TargetDecisionStatus.PRICE_MISSING:
+        return t("target_price_missing_badge", lang=selected, target=target_str)
+    if (
+        decision.status is TargetDecisionStatus.CURRENCY_MISMATCH
+        and decision.deal_price is not None
+        and decision.deal_currency is not None
+    ):
+        price_str = format_price(decision.deal_price, decision.deal_currency, lang=selected)
+        return t(
+            "target_currency_mismatch_badge",
+            lang=selected,
+            price=price_str,
+            target=target_str,
+        )
+    return None
 
 
 def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
