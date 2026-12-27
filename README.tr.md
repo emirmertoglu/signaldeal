@@ -25,8 +25,8 @@ SignalDeal, kendi bilgisayarında (veya sunucunda) çalışan açık kaynaklı b
 - **Açık ve Gizli Kanal Desteği:** Hem `@kanaladi` hem de gizli kanalların `-100...` ID'si ile çalışır.
 - **Akıllı Maliyet Koruması:** Aynı indirim 4 farklı kanalda paylaşılsa bile yapay zekaya sadece 1 kez sorar.
 - **Link Çözme & Anlık Stok Doğrulama:** `amzn.to`, `onu.al`, `app.hb.biz` gibi kısa linkleri çözer; bildirim öncesi ürünün stok durumunu (`✅ Stokta` / `⚠️ Tükenmiş Olabilir`) kontrol eder.
-- **Fiyat Geçmişi Hafızası:** Yakalanan ürünlerin fiyatlarını kaydeder; son 30/180 günün en düşük fiyatı veya düşüş yüzdesi bilgilerini bildirime ekler.
-- **Acil Alarm (`!acil`) & Susturma Özeti:** `!acil` etiketli ürünlerde tekrarlı uyarı gönderir; `/sustur` sırasında yakalanan fırsatları susturma bitiminde veya `/ozet` ile tek mesajda sunar.
+- **Fiyat Geçmişi Hafızası:** Yakalanan ürünlerin fiyatlarını (hedef fiyat üstü olanlar dahil) kaydeder; ürün hedef fiyata indiğinde son 30/180 günün en düşük fiyatı veya düşüş yüzdesi bilgilerini bildirime ekler.
+- **Acil Alarm (`!acil`) & Susturma Özeti:** `!acil` etiketli ürünlerde tekrarlı uyarı gönderir; `/sustur` sırasında yalnızca hedef filtresinden geçen fırsatları susturma bitiminde veya `/ozet` ile tek mesajda sunar.
 - **Pratik Kullanım:** Listeden tek tıkla silme butonları, `/sustur 2s`, `/ozet`, `/gecmis` ve `/test` ile anında deneme.
 
 ---
