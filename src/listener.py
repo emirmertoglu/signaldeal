@@ -72,17 +72,13 @@ async def _notify_all(
 def _format_target_badge(decision: TargetDecision, lang: str) -> str | None:
     if decision.target_price is None or decision.target_currency is None:
         return None
-    target_str = html.escape(
-        format_price(decision.target_price, decision.target_currency, lang=lang)
-    )
+    target_str = format_price(decision.target_price, decision.target_currency, lang=lang)
     if (
         decision.status is TargetDecisionStatus.TARGET_MET
         and decision.deal_price is not None
         and decision.deal_currency is not None
     ):
-        price_str = html.escape(
-            format_price(decision.deal_price, decision.deal_currency, lang=lang)
-        )
+        price_str = format_price(decision.deal_price, decision.deal_currency, lang=lang)
         return t("target_hit_badge", lang=lang, price=price_str, target=target_str)
     if decision.status is TargetDecisionStatus.PRICE_MISSING:
         return t("target_price_missing_badge", lang=lang, target=target_str)
@@ -91,9 +87,7 @@ def _format_target_badge(decision: TargetDecision, lang: str) -> str | None:
         and decision.deal_price is not None
         and decision.deal_currency is not None
     ):
-        price_str = html.escape(
-            format_price(decision.deal_price, decision.deal_currency, lang=lang)
-        )
+        price_str = format_price(decision.deal_price, decision.deal_currency, lang=lang)
         return t(
             "target_currency_mismatch_badge",
             lang=lang,
@@ -135,17 +129,44 @@ async def handle_deal_message(
         default_currency=default_currency,
     )
     if not decision.should_notify:
+        if (
+            decision.deal_price is not None
+            and decision.deal_currency is not None
+            and result.wish_id is not None
+        ):
+            await db.record_price(
+                wish_id=result.wish_id,
+                price=decision.deal_price,
+                currency=decision.deal_currency,
+                channel=matched_channel,
+            )
         return
 
+    lang = current_language()
+    target_badge = _format_target_badge(decision, lang=lang)
     msg_link = f"https://t.me/{username}/{message_id}" if username else ""
     channel_disp = format_channel_display(matched_channel)
 
     if is_muted:
+        if (
+            decision.deal_price is not None
+            and decision.deal_currency is not None
+            and result.wish_id is not None
+        ):
+            await db.record_price(
+                wish_id=result.wish_id,
+                price=decision.deal_price,
+                currency=decision.deal_currency,
+                channel=matched_channel,
+            )
+        missed_reason = result.reason
+        if target_badge:
+            missed_reason = f"{missed_reason} — {target_badge}" if missed_reason else target_badge
         await db.record_missed_deal(
             wish_query=matched_query,
             channel=channel_disp,
             message_link=msg_link,
-            reason=result.reason,
+            reason=missed_reason,
             snippet=text[:300],
         )
         return
@@ -160,9 +181,8 @@ async def handle_deal_message(
     # 1) Resolve short links & check stock
     resolved = await resolve_first_product_link(text, extra_urls=entity_urls)
     extra_badges: list[str] = []
-    target_badge = _format_target_badge(decision, lang=current_language())
     if target_badge:
-        extra_badges.append(target_badge)
+        extra_badges.append(html.escape(target_badge))
     if resolved is not None:
         stock = await check_stock(resolved.clean_url)
         if stock == "in_stock":

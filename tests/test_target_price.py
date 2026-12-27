@@ -601,3 +601,154 @@ async def test_listener_fail_open_warnings_for_missing_price_and_currency_mismat
     assert await db.get_wish(wid) == Wish(
         id=wid, query="PS5 Pro", target_price=35000.0, target_currency="TL"
     )
+
+
+@pytest.mark.asyncio
+async def test_listener_above_target_records_price_history_and_filters_before_mute(
+    tmp_path, monkeypatch
+) -> None:
+    db = Database(str(tmp_path / "history_mute.db"))
+    await db.init()
+    await db.add_channel("@deals")
+    wid = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+
+    monkeypatch.setattr(
+        "src.config.settings",
+        SimpleNamespace(
+            language="tr",
+            default_currency="TL",
+            allowed_user_id=1001,
+            notify_user_ids=[1001],
+        ),
+    )
+    bot = SimpleNamespace(send_message=AsyncMock())
+
+    # 1) Above-target while unmuted -> no alert, no match, BUT price_history recorded!
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="Normal indirim", price=42000.0, currency="TRY"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=40,
+            text="PS5 Pro 42.000 TL",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 0
+    assert await db.list_recent_matches() == []
+    assert await db.pop_missed_deals() == []
+    stats = await db.get_price_stats(wid, "TL")
+    assert stats["last_price"] == 42000.0
+    assert stats["min_30d"] == 42000.0
+
+    # 2) Above-target while muted -> excluded from missed_deals (/ozet), still updates price_history
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="Hala pahali", price=39000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=41,
+            text="PS5 Pro 39.000 TL",
+            entity_urls=[],
+            is_muted=True,
+        )
+    assert bot.send_message.await_count == 0
+    assert await db.pop_missed_deals() == []
+    assert (await db.get_price_stats(wid, "TL"))["min_30d"] == 39000.0
+
+    # 3) Eligible deals while muted (target met + missing-price warning) enter missed_deals
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="Super firsat", price=34000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=42,
+            text="PS5 Pro 34.000 TL",
+            entity_urls=[],
+            is_muted=True,
+        )
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="Fiyatsiz link", price=None, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=43,
+            text="PS5 Pro linkte indirimde",
+            entity_urls=[],
+            is_muted=True,
+        )
+    missed = await db.pop_missed_deals()
+    assert len(missed) == 2
+    assert "Hedef Tuttu" in missed[0][4]
+    assert "⚠️" in missed[1][4]
+
+    # 4) Subsequent live target-hit benefits from recorded price_history (lowest in 6 months badge!)
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid, reason="Dip fiyat", price=33000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=44,
+            text="PS5 Pro 33.000 TL",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 1
+    live_text = bot.send_message.await_args.kwargs["text"]
+    assert "🎯 Hedef Tuttu: 33.000 TL ≤ 35.000 TL" in live_text
+    assert "Son 6 ayın en düşüğü!" in live_text
