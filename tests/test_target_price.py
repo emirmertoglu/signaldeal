@@ -3,16 +3,18 @@ import asyncio
 from unittest.mock import AsyncMock, patch
 import pytest
 from src.ai_matcher import MatchResult
-from src.bot import cmd_add, cmd_list
+from src.bot import cmd_add, cmd_edit, cmd_list, cmd_target
 from src.db import Database, Wish
 from src.listener import handle_deal_message
 from src.target_price import (
+    ParsedTargetArg,
     ParsedWishInput,
     TargetDecisionStatus,
     evaluate_target_price,
     format_price,
     normalize_currency,
     parse_price_amount,
+    parse_target_arg,
     parse_wish_input,
 )
 
@@ -399,3 +401,76 @@ async def test_listener_with_real_ai_matcher_hybrid_price_filtering(tmp_path, mo
         )
     assert bot.send_message.await_count == 1
     assert "🎯 Hedef Tuttu: 34.500 TL ≤ 35.000 TL" in bot.send_message.await_args.kwargs["text"]
+
+
+def test_parse_target_arg_set_clear_and_invalid() -> None:
+    assert parse_target_arg("35.000 TL") == ParsedTargetArg(
+        clear=False, target_price=35000.0, target_currency="TL"
+    )
+    assert parse_target_arg("600$") == ParsedTargetArg(
+        clear=False, target_price=600.0, target_currency="USD"
+    )
+    assert parse_target_arg("<= $1,200") == ParsedTargetArg(
+        clear=False, target_price=1200.0, target_currency="USD"
+    )
+    assert parse_target_arg("45k", default_currency="TL") == ParsedTargetArg(
+        clear=False, target_price=45000.0, target_currency="TL"
+    )
+    for clear_kw in ("clear", "kaldir", "kaldır", "sil", "none", "0"):
+        assert parse_target_arg(clear_kw) == ParsedTargetArg(clear=True)
+    for invalid in ("", "-500", "-500 TL", "0 TL", "abc", "35000 extra words"):
+        assert parse_target_arg(invalid) is None
+
+
+@pytest.mark.asyncio
+async def test_bot_target_command_and_target_preserving_edit(tmp_path, monkeypatch) -> None:
+    db = Database(str(tmp_path / "bot_target.db"))
+    await db.init()
+
+    monkeypatch.setattr(
+        "src.config.settings", SimpleNamespace(language="tr", default_currency="TL")
+    )
+    wid = await db.add_wish("PS5 Pro")
+
+    # 1) /hedef sets target price
+    msg_set = SimpleNamespace(text=f"/hedef {wid} 35.000 TL", answer=AsyncMock())
+    await cmd_target(msg_set, db)
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+    assert "35.000 TL" in msg_set.answer.await_args.args[0]
+
+    # 2) /duzenle without inline price preserves target price
+    msg_edit_text = SimpleNamespace(text=f"/duzenle {wid} PS5 Pro 2TB", answer=AsyncMock())
+    await cmd_edit(msg_edit_text, db)
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro 2TB", target_price=35000.0, target_currency="TL"
+    )
+
+    # 3) /duzenle with inline price updates and strips target price
+    msg_edit_price = SimpleNamespace(text=f"/duzenle {wid} PS5 Pro Slim <= 600$", answer=AsyncMock())
+    await cmd_edit(msg_edit_price, db)
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro Slim", target_price=600.0, target_currency="USD"
+    )
+    assert "600 USD" in msg_edit_price.answer.await_args.args[0]
+
+    # 4) /hedef with invalid value rejects and preserves existing target
+    msg_bad = SimpleNamespace(text=f"/hedef {wid} -500", answer=AsyncMock())
+    await cmd_target(msg_bad, db)
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro Slim", target_price=600.0, target_currency="USD"
+    )
+    assert "/hedef" in msg_bad.answer.await_args.args[0]
+
+    # 5) /hedef clear removes target price
+    msg_clear = SimpleNamespace(text=f"/hedef {wid} kaldir", answer=AsyncMock())
+    await cmd_target(msg_clear, db)
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro Slim", target_price=None, target_currency=None
+    )
+
+    # 6) /target on non-existent wish reports not found
+    msg_missing = SimpleNamespace(text="/target 999 500$", answer=AsyncMock())
+    await cmd_target(msg_missing, db)
+    assert "#999" in msg_missing.answer.await_args.args[0]

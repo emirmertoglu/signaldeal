@@ -9,6 +9,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• <code>/add &lt;item&gt;</code> — Add a product (e.g. <code>/add Macbook Pro M5 Pro+</code>)\n"
             "• <code>/list</code> — Show your active wishlist\n"
             "• <code>/edit &lt;id&gt; &lt;new text&gt;</code> — Update an existing item\n"
+            "• <code>/target &lt;id&gt; &lt;price|clear&gt;</code> — Set or clear a target price\n"
             "• <code>/remove &lt;id&gt;</code> — Remove an item by ID\n\n"
             "<b>Channel Commands:</b>\n"
             "• <code>/addchannel &lt;@channel or -100id&gt;</code> — Monitor a deal channel\n"
@@ -29,6 +30,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_remove_item": "🗑️ Remove #{wish_id}",
         "usage_edit": "Usage: <code>/edit &lt;id&gt; &lt;new text&gt;</code>",
         "updated_wish": "✏️ Updated <b>#{wish_id}</b>: {query}",
+        "updated_wish_with_target": "✏️ Updated <b>#{wish_id}</b>: {query} (🎯 ≤ {target})",
+        "usage_target": (
+            "Usage: <code>/target &lt;id&gt; &lt;price [currency]&gt;</code> "
+            "(e.g. <code>/target 1 35000 TL</code>, <code>/target 1 600$</code>, or <code>/target 1 clear</code>)"
+        ),
+        "target_updated": "🎯 Target price for <b>#{wish_id}</b> set to <b>≤ {target}</b>.",
+        "target_cleared": "🔔 Target price cleared for <b>#{wish_id}</b> (will notify on every match).",
         "prompt_edit_wish": (
             "✏️ Send the new text for <b>#{wish_id}</b> (current: <i>{query}</i>).\n"
             "Send <code>/cancel</code> to abort."
@@ -97,6 +105,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• <code>/ekle &lt;ürün&gt;</code> — Ürün ekle (ör. <code>/ekle Macbook Pro M5 Pro+</code>)\n"
             "• <code>/liste</code> — Aktif ihtiyaç listeni gör\n"
             "• <code>/duzenle &lt;id&gt; &lt;yeni metin&gt;</code> — Mevcut ürünü güncelle\n"
+            "• <code>/hedef &lt;id&gt; &lt;fiyat|kaldir&gt;</code> — Hedef fiyat ayarla veya kaldır\n"
             "• <code>/sil &lt;id&gt;</code> — ID ile ürün sil\n\n"
             "<b>Kanal Komutları:</b>\n"
             "• <code>/kanalekle &lt;@kanal veya -100id&gt;</code> — İndirim kanalı takibe al\n"
@@ -117,6 +126,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn_remove_item": "🗑️ #{wish_id} Sil",
         "usage_edit": "Kullanım: <code>/duzenle &lt;id&gt; &lt;yeni metin&gt;</code>",
         "updated_wish": "✏️ <b>#{wish_id}</b> güncellendi: {query}",
+        "updated_wish_with_target": "✏️ <b>#{wish_id}</b> güncellendi: {query} (🎯 ≤ {target})",
+        "usage_target": (
+            "Kullanım: <code>/hedef &lt;id&gt; &lt;fiyat [para birimi]&gt;</code> "
+            "(ör. <code>/hedef 1 35000 TL</code>, <code>/hedef 1 600$</code> veya <code>/hedef 1 kaldir</code>)"
+        ),
+        "target_updated": "🎯 <b>#{wish_id}</b> için hedef fiyat <b>≤ {target}</b> olarak ayarlandı.",
+        "target_cleared": "🔔 <b>#{wish_id}</b> için hedef fiyat kaldırıldı (her eşleşmede bildirim gider).",
         "prompt_edit_wish": (
             "✏️ <b>#{wish_id}</b> için yeni metni yaz (mevcut: <i>{query}</i>).\n"
             "Vazgeçmek için <code>/iptal</code> yazabilirsin."
@@ -203,6 +219,7 @@ def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
             BotCommand(command="ekle", description="İhtiyaç listene ürün ekle"),
             BotCommand(command="liste", description="Aktif ihtiyaç listeni gör"),
             BotCommand(command="duzenle", description="Mevcut bir ürünü güncelle"),
+            BotCommand(command="hedef", description="Ürün için hedef fiyat ayarla veya kaldır"),
             BotCommand(command="sil", description="ID ile ürün sil"),
             BotCommand(command="kanalekle", description="İndirim kanalını takibe al"),
             BotCommand(command="kanallar", description="Takip edilen kanalları listele"),
@@ -219,6 +236,7 @@ def get_bot_commands(lang: str | None = None) -> list[BotCommand]:
         BotCommand(command="add", description="Add a product to your wishlist"),
         BotCommand(command="list", description="Show your active wishlist"),
         BotCommand(command="edit", description="Update an existing wishlist item"),
+        BotCommand(command="target", description="Set or clear a target price"),
         BotCommand(command="remove", description="Remove an item by ID"),
         BotCommand(command="addchannel", description="Monitor a deal channel"),
         BotCommand(command="channels", description="List monitored channels"),

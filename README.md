@@ -17,7 +17,7 @@ SignalDeal is an open-source, self-hosted **anti-FOMO Telegram deal sniper**. In
 
 ## ✨ Features
 
-- **Semantic AI Matching:** Add needs like `Macbook Pro M5 Pro+` or `27 inch 4K OLED Monitor < 600$`. SignalDeal understands upgrades (`M5 Max` matches `M5 Pro+`) and automatically rejects accessories, cases, and cables.
+- **Semantic AI Matching & Deterministic Target Prices:** Add needs like `Macbook Pro M5 Pro+` (always notify) or `27 inch 4K OLED Monitor < 600$` / `PS5 Pro <= 35.000 TL` (notify only when checkout price reaches your target). AI handles semantic matching and final checkout price extraction, while deterministic code enforces `price <= target_price` reliably.
 - **Bring Your Own AI (BYO-AI):** Powered by `litellm` — use Google Gemini, OpenAI, Anthropic, or a free local **Ollama** model.
 - **Bilingual (`LANGUAGE=en` / `LANGUAGE=tr`):** Switch the entire bot interface, Telegram `/` command menu, and AI notes between English and Turkish with a single `.env` setting.
 - **Public & Private Channels:** Monitor public channels (`@channelname`) and private channels (`-100...` ID).
@@ -74,7 +74,7 @@ Open the `.env` file with any text editor (Notepad, VS Code, Nano) and fill in t
    - **Free / Recommended (Google Gemini):** Go to [Google AI Studio](https://aistudio.google.com/apikey), create an API key, set `AI_MODEL=gemini/gemini-3.5-flash-lite` and paste your key into `AI_API_KEY=...`.
    - **OpenAI:** Set `AI_MODEL=openai/gpt-4o-mini` and paste your OpenAI key.
    - **Local Ollama (100% Free & Offline):** Set `AI_MODEL=ollama/llama3.2` and uncomment `AI_API_BASE=http://host.docker.internal:11434`.
-5. **`LANGUAGE`:** Set `LANGUAGE=en` for English or `LANGUAGE=tr` for Turkish.
+5. **`LANGUAGE` & `DEFAULT_CURRENCY`:** Set `LANGUAGE=en` (or `tr`), and optionally set `DEFAULT_CURRENCY=TL` (default `TL`, supports `TL`, `USD`, `EUR`) for target prices entered without a currency.
 
 ### Step 4: First-Time Telegram Login (One Time Only)
 Run SignalDeal in the foreground once so it can sign in to read your channels:
@@ -99,9 +99,10 @@ Open your bot on Telegram, send `/start`, add a channel with `/addchannel @chann
 | English | Turkish (`LANGUAGE=tr`) | Description |
 | :--- | :--- | :--- |
 | `/start` | `/baslat` | Show help and command list |
-| `/add <item>` | `/ekle <ürün>` | Add a product to your wishlist |
-| `/list` | `/liste` | Show wishlist with inline edit & delete buttons |
-| `/edit <id> <text>` | `/duzenle <id> <metin>` | Update an existing item in place |
+| `/add <item>` | `/ekle <ürün>` | Add a product with optional inline target (e.g. `/add PS5 Pro < 35000 TL`) |
+| `/list` | `/liste` | Show active wishlist and configured target prices |
+| `/edit <id> <text>` | `/duzenle <id> <metin>` | Update an item (preserves target price if omitted) |
+| `/target <id> <price\|clear>` | `/hedef <id> <fiyat\|kaldir>` | Set, update, or clear an item's target price |
 | `/remove <id>` | `/sil <id>` | Remove an item by ID |
 | `/addchannel <@ch>` | `/kanalekle <@kanal>` | Monitor a public (`@name`) or private (`-100id`) channel |
 | `/channels` | `/kanallar` | List monitored channels |

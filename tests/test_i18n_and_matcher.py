@@ -17,8 +17,8 @@ def test_translation_keys_parity():
 def test_bot_commands_localized():
     en_cmds = [c.command for c in get_bot_commands("en")]
     tr_cmds = [c.command for c in get_bot_commands("tr")]
-    assert "add" in en_cmds and "mute" in en_cmds and "history" in en_cmds
-    assert "ekle" in tr_cmds and "sustur" in tr_cmds and "gecmis" in tr_cmds
+    assert "add" in en_cmds and "mute" in en_cmds and "history" in en_cmds and "target" in en_cmds
+    assert "ekle" in tr_cmds and "sustur" in tr_cmds and "gecmis" in tr_cmds and "hedef" in tr_cmds
     assert "SignalDeal" in t("welcome", lang="en")
     assert "Gürültüyü sustur" in t("welcome", lang="tr")
 

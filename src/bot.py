@@ -13,7 +13,7 @@ from . import config
 from .ai_matcher import evaluate_deal
 from .db import Database, format_channel_display, normalize_channel
 from .i18n import current_language, get_bot_commands, t
-from .target_price import format_price, parse_wish_input
+from .target_price import format_price, parse_target_arg, parse_wish_input
 
 router = Router()
 
@@ -134,15 +134,82 @@ async def cmd_edit(message: Message, db: Database) -> None:
         await message.answer(t("usage_edit"), parse_mode="HTML")
         return
     wish_id = int(parts[0])
-    new_query = parts[1].strip()
-    updated = await db.update_wish(wish_id, new_query)
-    if updated:
+    parsed = parse_wish_input(parts[1].strip(), default_currency=_default_currency())
+    if parsed.target_price is not None and parsed.target_currency is not None:
+        updated = await db.update_wish(
+            wish_id,
+            parsed.query,
+            target_price=parsed.target_price,
+            target_currency=parsed.target_currency,
+            update_target=True,
+        )
+    else:
+        updated = await db.update_wish(wish_id, parsed.query)
+    if not updated:
+        await message.answer(t("wish_not_found", wish_id=wish_id), parse_mode="HTML")
+        return
+
+    wish = await db.get_wish(wish_id)
+    if wish is not None and wish.target_price is not None:
+        curr = wish.target_currency or _default_currency()
+        formatted_target = format_price(wish.target_price, curr, lang=current_language())
         await message.answer(
-            t("updated_wish", wish_id=wish_id, query=html.escape(new_query)),
+            t(
+                "updated_wish_with_target",
+                wish_id=wish_id,
+                query=html.escape(wish.query),
+                target=html.escape(formatted_target),
+            ),
             parse_mode="HTML",
         )
     else:
+        await message.answer(
+            t("updated_wish", wish_id=wish_id, query=html.escape(parsed.query)),
+            parse_mode="HTML",
+        )
+
+
+@router.message(Command("target", "hedef"))
+async def cmd_target(message: Message, db: Database) -> None:
+    arg = _extract_arg(message)
+    parts = arg.split(maxsplit=1)
+    if len(parts) < 2 or not parts[0].isdigit() or not parts[1].strip():
+        await message.answer(t("usage_target"), parse_mode="HTML")
+        return
+    wish_id = int(parts[0])
+    parsed = parse_target_arg(parts[1].strip(), default_currency=_default_currency())
+    if parsed is None:
+        await message.answer(t("usage_target"), parse_mode="HTML")
+        return
+
+    if parsed.clear:
+        updated = await db.set_wish_target(wish_id, None, None)
+        if not updated:
+            await message.answer(t("wish_not_found", wish_id=wish_id), parse_mode="HTML")
+            return
+        await message.answer(t("target_cleared", wish_id=wish_id), parse_mode="HTML")
+        return
+
+    updated = await db.set_wish_target(
+        wish_id, parsed.target_price, parsed.target_currency
+    )
+    if not updated:
         await message.answer(t("wish_not_found", wish_id=wish_id), parse_mode="HTML")
+        return
+
+    formatted_target = format_price(
+        parsed.target_price or 0.0,
+        parsed.target_currency or _default_currency(),
+        lang=current_language(),
+    )
+    await message.answer(
+        t(
+            "target_updated",
+            wish_id=wish_id,
+            target=html.escape(formatted_target),
+        ),
+        parse_mode="HTML",
+    )
 
 
 @router.message(Command("cancel", "iptal"))

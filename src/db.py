@@ -165,11 +165,40 @@ class Database:
                 target_currency=str(row[3]) if row[3] is not None else None,
             )
 
-    async def update_wish(self, wish_id: int, new_query: str) -> bool:
+    async def update_wish(
+        self,
+        wish_id: int,
+        new_query: str,
+        target_price: float | None = None,
+        target_currency: str | None = None,
+        update_target: bool = False,
+    ) -> bool:
+        async with aiosqlite.connect(self.db_path) as db:
+            if update_target:
+                curr = target_currency if target_price is not None else None
+                cursor = await db.execute(
+                    "UPDATE wishes SET query = ?, target_price = ?, target_currency = ? WHERE id = ?",
+                    (new_query.strip(), target_price, curr, wish_id),
+                )
+            else:
+                cursor = await db.execute(
+                    "UPDATE wishes SET query = ? WHERE id = ?",
+                    (new_query.strip(), wish_id),
+                )
+            await db.commit()
+            return cursor.rowcount > 0
+
+    async def set_wish_target(
+        self,
+        wish_id: int,
+        target_price: float | None,
+        target_currency: str | None = None,
+    ) -> bool:
+        curr = target_currency if target_price is not None else None
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute(
-                "UPDATE wishes SET query = ? WHERE id = ?",
-                (new_query.strip(), wish_id),
+                "UPDATE wishes SET target_price = ?, target_currency = ? WHERE id = ?",
+                (target_price, curr, wish_id),
             )
             await db.commit()
             return cursor.rowcount > 0
