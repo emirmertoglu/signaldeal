@@ -21,8 +21,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• <code>/mute &lt;duration&gt;</code> — Temporarily mute (e.g. <code>30m</code>, <code>2h</code>, <code>1d</code>)\n"
             "• <code>/pause</code> / <code>/resume</code> — Pause or resume notifications"
         ),
-        "usage_add": "Usage: <code>/add Macbook Pro M5 Pro+</code>",
+        "usage_add": "Usage: <code>/add Macbook Pro M5 Pro+</code> or <code>/add PS5 Pro &lt; 35000 TL</code>",
         "added_wish": "✅ Added <b>#{wish_id}</b>: {query}",
+        "added_wish_with_target": "✅ Added <b>#{wish_id}</b>: {query} (🎯 ≤ {target})",
         "empty_wishlist": "📭 Your wishlist is empty. Use <code>/add &lt;item&gt;</code> to add one.",
         "wishlist_header": "📋 <b>Your Active Wishlist:</b>\n",
         "btn_remove_item": "🗑️ Remove #{wish_id}",
@@ -82,6 +83,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "price_30d_low": "📉 Lowest in 30 days!",
         "price_180d_low": "🔥 Lowest in 6 months!",
         "price_drop_pct": "⬇️ {pct}% cheaper than last seen",
+        "target_hit_badge": "🎯 Target Hit: {price} ≤ {target}",
         "urgent_prefix": "🚨 <b>URGENT DEAL</b>\n",
         "summary_header": "📋 <b>Missed Deals Summary ({count})</b>\n\n",
         "summary_empty": "No missed deals while muted.",
@@ -107,8 +109,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "• <code>/sustur &lt;süre&gt;</code> — Geçici sustur (ör. <code>30dk</code>, <code>2s</code>, <code>1g</code>)\n"
             "• <code>/duraklat</code> / <code>/devam</code> — Bildirimleri durdur veya devam ettir"
         ),
-        "usage_add": "Kullanım: <code>/ekle Macbook Pro M5 Pro+</code>",
+        "usage_add": "Kullanım: <code>/ekle Macbook Pro M5 Pro+</code> veya <code>/ekle PS5 Pro &lt; 35000 TL</code>",
         "added_wish": "✅ <b>#{wish_id}</b> eklendi: {query}",
+        "added_wish_with_target": "✅ <b>#{wish_id}</b> eklendi: {query} (🎯 ≤ {target})",
         "empty_wishlist": "📭 İhtiyaç listen boş. <code>/ekle &lt;ürün&gt;</code> ile yeni ürün ekleyebilirsin.",
         "wishlist_header": "📋 <b>Aktif İhtiyaç Listen:</b>\n",
         "btn_remove_item": "🗑️ #{wish_id} Sil",
@@ -168,6 +171,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "price_30d_low": "📉 Son 30 günün en düşüğü!",
         "price_180d_low": "🔥 Son 6 ayın en düşüğü!",
         "price_drop_pct": "⬇️ Öncekinden %{pct} daha ucuz",
+        "target_hit_badge": "🎯 Hedef Tuttu: {price} ≤ {target}",
         "urgent_prefix": "🚨 <b>ACİL FIRSAT</b>\n",
         "summary_header": "📋 <b>Susturma Sırasında Kaçırılan Fırsatlar ({count})</b>\n\n",
         "summary_empty": "Susturma sırasında kaçırılan fırsat yok.",

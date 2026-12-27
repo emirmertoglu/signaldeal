@@ -1,0 +1,326 @@
+from types import SimpleNamespace
+import asyncio
+from unittest.mock import AsyncMock, patch
+import pytest
+from src.ai_matcher import MatchResult
+from src.bot import cmd_add, cmd_list
+from src.db import Database, Wish
+from src.listener import handle_deal_message
+from src.target_price import (
+    ParsedWishInput,
+    TargetDecisionStatus,
+    evaluate_target_price,
+    format_price,
+    normalize_currency,
+    parse_price_amount,
+    parse_wish_input,
+)
+
+
+def test_normalize_currency_aliases_and_fallback() -> None:
+    assert normalize_currency("tl") == "TL"
+    assert normalize_currency("TRY") == "TL"
+    assert normalize_currency("₺") == "TL"
+    assert normalize_currency("$") == "USD"
+    assert normalize_currency("usd") == "USD"
+    assert normalize_currency("€") == "EUR"
+    assert normalize_currency("eur") == "EUR"
+    assert normalize_currency(None, default="$") == "USD"
+    assert normalize_currency("", default="EUR") == "EUR"
+
+
+def test_parse_price_amount_turkish_and_international_formats() -> None:
+    assert parse_price_amount("35000") == 35000.0
+    assert parse_price_amount("35.000") == 35000.0
+    assert parse_price_amount("1.250.000") == 1250000.0
+    assert parse_price_amount("35,000") == 35000.0
+    assert parse_price_amount("35.000,50") == 35000.5
+    assert parse_price_amount("35,000.50") == 35000.5
+    assert parse_price_amount("599.99") == 599.99
+    assert parse_price_amount("599,90") == 599.9
+    assert parse_price_amount("0.500") == 0.5
+    assert parse_price_amount("0,500") == 0.5
+    assert parse_price_amount("35k") == 35000.0
+    assert parse_price_amount("35.5K") == 35500.0
+    assert parse_price_amount("35,5k") == 35500.0
+    assert parse_price_amount("0") is None
+    assert parse_price_amount("-100") is None
+    assert parse_price_amount("abc") is None
+
+
+def test_parse_wish_input_extracts_inline_target_and_cleans_query() -> None:
+    assert parse_wish_input("PS5 Pro < 35.000 TL") == ParsedWishInput(
+        query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+    assert parse_wish_input("27 inch 4K OLED Monitor <= 600$") == ParsedWishInput(
+        query="27 inch 4K OLED Monitor", target_price=600.0, target_currency="USD"
+    )
+    assert parse_wish_input("Macbook Pro M5 <= $1,899.50") == ParsedWishInput(
+        query="Macbook Pro M5", target_price=1899.5, target_currency="USD"
+    )
+    assert parse_wish_input("RTX 5080 < 55k", default_currency="TL") == ParsedWishInput(
+        query="RTX 5080", target_price=55000.0, target_currency="TL"
+    )
+    assert parse_wish_input("RTX 5080 < 55k !acil") == ParsedWishInput(
+        query="RTX 5080 !acil", target_price=55000.0, target_currency="TL"
+    )
+    assert parse_wish_input("iPhone 16 Pro <= 1100€") == ParsedWishInput(
+        query="iPhone 16 Pro", target_price=1100.0, target_currency="EUR"
+    )
+
+
+def test_parse_wish_input_without_target_or_invalid_target_preserves_query() -> None:
+    assert parse_wish_input("Macbook Pro M5 Pro+") == ParsedWishInput(
+        query="Macbook Pro M5 Pro+", target_price=None, target_currency=None
+    )
+    assert parse_wish_input("PS5 Pro < 0 TL") == ParsedWishInput(
+        query="PS5 Pro < 0 TL", target_price=None, target_currency=None
+    )
+    assert parse_wish_input("< 35000 TL") == ParsedWishInput(
+        query="< 35000 TL", target_price=None, target_currency=None
+    )
+
+
+def test_evaluate_target_price_core_decisions() -> None:
+    # No target -> always notify
+    no_target = evaluate_target_price(
+        target_price=None,
+        target_currency=None,
+        deal_price=99000.0,
+        deal_currency="TL",
+    )
+    assert no_target.status is TargetDecisionStatus.NO_TARGET
+    assert no_target.should_notify is True
+
+    # Strictly below target -> notify
+    below = evaluate_target_price(
+        target_price=35000.0,
+        target_currency="TL",
+        deal_price=32500.0,
+        deal_currency="TRY",
+    )
+    assert below.status is TargetDecisionStatus.TARGET_MET
+    assert below.should_notify is True
+    assert below.target_currency == "TL"
+    assert below.deal_currency == "TL"
+
+    # Exact equality -> notify (<=)
+    equal = evaluate_target_price(
+        target_price=35000.0,
+        target_currency="TL",
+        deal_price=35000.0,
+        deal_currency="₺",
+    )
+    assert equal.status is TargetDecisionStatus.TARGET_MET
+    assert equal.should_notify is True
+
+    # Above target -> suppress
+    above = evaluate_target_price(
+        target_price=35000.0,
+        target_currency="TL",
+        deal_price=35001.0,
+        deal_currency="TL",
+    )
+    assert above.status is TargetDecisionStatus.ABOVE_TARGET
+    assert above.should_notify is False
+
+
+def test_format_price_localized() -> None:
+    assert format_price(35000.0, "TL", lang="tr") == "35.000 TL"
+    assert format_price(35000.5, "TL", lang="tr") == "35.000,50 TL"
+    assert format_price(600.0, "USD", lang="en") == "600 USD"
+    assert format_price(1899.5, "USD", lang="en") == "1,899.50 USD"
+
+
+@pytest.mark.asyncio
+async def test_bot_add_and_list_with_and_without_target_price(tmp_path, monkeypatch) -> None:
+    db = Database(str(tmp_path / "bot.db"))
+    await db.init()
+
+    fake_settings = SimpleNamespace(language="tr", default_currency="TL")
+    monkeypatch.setattr("src.config.settings", fake_settings)
+
+    # 1) Add wish without target price
+    msg_plain = SimpleNamespace(text="/ekle Macbook Pro M5", answer=AsyncMock())
+    await cmd_add(msg_plain, db)
+    assert await db.get_wish(1) == Wish(
+        id=1, query="Macbook Pro M5", target_price=None, target_currency=None
+    )
+    plain_reply = msg_plain.answer.await_args.args[0]
+    assert "Macbook Pro M5" in plain_reply
+    assert "🎯" not in plain_reply
+
+    # 2) Add wish with inline target price (default TL)
+    msg_targeted = SimpleNamespace(text="/ekle PS5 Pro < 35.000", answer=AsyncMock())
+    await cmd_add(msg_targeted, db)
+    assert await db.get_wish(2) == Wish(
+        id=2, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+    targeted_reply = msg_targeted.answer.await_args.args[0]
+    assert "PS5 Pro" in targeted_reply
+    assert "35.000 TL" in targeted_reply
+
+    # 3) Add wish with USD inline target
+    msg_usd = SimpleNamespace(text="/add OLED Monitor <= 600$", answer=AsyncMock())
+    await cmd_add(msg_usd, db)
+    assert await db.get_wish(3) == Wish(
+        id=3, query="OLED Monitor", target_price=600.0, target_currency="USD"
+    )
+
+    # 4) /liste shows target for #2 and #3, omits for #1
+    msg_list = SimpleNamespace(text="/liste", answer=AsyncMock())
+    await cmd_list(msg_list, db)
+    list_text = msg_list.answer.await_args.args[0]
+    lines = list_text.splitlines()
+    line1 = next(l for l in lines if "#1" in l)
+    line2 = next(l for l in lines if "#2" in l)
+    line3 = next(l for l in lines if "#3" in l)
+    assert "🎯" not in line1
+    assert "PS5 Pro" in line2 and "35.000 TL" in line2
+    assert "OLED Monitor" in line3 and "600 USD" in line3
+
+    # 5) /add inherits custom DEFAULT_CURRENCY when omitted
+    monkeypatch.setattr(
+        "src.config.settings", SimpleNamespace(language="en", default_currency="USD")
+    )
+    msg_default_usd = SimpleNamespace(text="/add 4K Monitor < 600", answer=AsyncMock())
+    await cmd_add(msg_default_usd, db)
+    assert await db.get_wish(4) == Wish(
+        id=4, query="4K Monitor", target_price=600.0, target_currency="USD"
+    )
+    assert "600 USD" in msg_default_usd.answer.await_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_listener_target_price_notify_suppress_and_lifecycle(tmp_path, monkeypatch) -> None:
+    db = Database(str(tmp_path / "listener.db"))
+    await db.init()
+    await db.add_channel("@deals")
+    wid_plain = await db.add_wish("Macbook Pro M5")
+    wid_target = await db.add_wish("PS5 Pro", target_price=35000.0, target_currency="TL")
+
+    fake_settings = SimpleNamespace(
+        language="tr",
+        default_currency="TL",
+        allowed_user_id=1001,
+        notify_user_ids=[1001],
+    )
+    monkeypatch.setattr("src.config.settings", fake_settings)
+
+    bot = SimpleNamespace(send_message=AsyncMock())
+
+    # 1) Wish without target price always notifies
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid_plain, reason="Good deal", price=89000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=10,
+            text="Macbook Pro M5 89.000 TL",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 1
+    sent_plain = bot.send_message.await_args.kwargs["text"]
+    assert "Macbook Pro M5" in sent_plain
+    assert "Hedef Tuttu" not in sent_plain
+
+    # 2) Wish with target price: deal_price > target_price is suppressed
+    bot.send_message.reset_mock()
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid_target, reason="PS5 Pro sale", price=39000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=11,
+            text="PS5 Pro 39.000 TL",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 0
+    assert len(await db.list_recent_matches()) == 1  # only the first plain match
+
+    # 3) Wish with target price: deal_price == target_price notifies with badge, stays active, no urgent prefix
+    bot.send_message.reset_mock()
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid_target, reason="PS5 Pro dropped", price=35000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=12,
+            text="PS5 Pro 35.000 TL",
+            entity_urls=[],
+            is_muted=False,
+        )
+    assert bot.send_message.await_count == 1
+    sent_hit = bot.send_message.await_args.kwargs["text"]
+    assert "🎯 Hedef Tuttu: 35.000 TL ≤ 35.000 TL" in sent_hit
+    assert "ACİL FIRSAT" not in sent_hit
+    # Wish remains active with the exact same target price
+    assert await db.get_wish(wid_target) == Wish(
+        id=wid_target, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+
+    # 4) Wish with target price and !acil tag keeps opt-in urgent prefix
+    wid_urgent = await db.add_wish("RTX 5080 !acil", target_price=55000.0, target_currency="TL")
+    bot.send_message.reset_mock()
+    with (
+        patch(
+            "src.listener.evaluate_deal",
+            new=AsyncMock(
+                return_value=MatchResult(
+                    matched=True, wish_id=wid_urgent, reason="RTX deal", price=52000.0, currency="TL"
+                )
+            ),
+        ),
+        patch("src.listener.resolve_first_product_link", new=AsyncMock(return_value=None)),
+    ):
+        await handle_deal_message(
+            db=db,
+            bot=bot,
+            matched_channel="deals",
+            username="deals",
+            message_id=13,
+            text="RTX 5080 52.000 TL",
+            entity_urls=[],
+            is_muted=False,
+            urgent_repeat_delay=0.0,
+        )
+    await asyncio.sleep(0.01)
+    assert bot.send_message.await_count == 2
+    sent_urgent = bot.send_message.await_args_list[0].kwargs["text"]
+    assert "ACİL FIRSAT" in sent_urgent
+    assert "🎯 Hedef Tuttu: 52.000 TL ≤ 55.000 TL" in sent_urgent

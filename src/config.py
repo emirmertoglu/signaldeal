@@ -1,6 +1,7 @@
 from typing import Annotated, Literal
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from .target_price import normalize_currency
 
 
 class Settings(BaseSettings):
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     extra_notify_ids: Annotated[list[int], NoDecode] = []
 
     language: Literal["en", "tr"] = "en"
+    default_currency: str = "TL"
 
     ai_model: str = "gemini/gemini-3.5-flash-lite"
     ai_api_key: str = ""
@@ -34,6 +36,13 @@ class Settings(BaseSettings):
             if lowered in ("en", "tr"):
                 return lowered
         return "en"
+
+    @field_validator("default_currency", mode="before")
+    @classmethod
+    def normalize_default_currency(cls, value: object) -> str:
+        if isinstance(value, str):
+            return normalize_currency(value, default="TL")
+        return "TL"
 
 
     @field_validator("extra_notify_ids", mode="before")
