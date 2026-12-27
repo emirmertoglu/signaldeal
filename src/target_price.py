@@ -24,6 +24,18 @@ _INLINE_TARGET_RE = re.compile(
     re.IGNORECASE,
 )
 
+_STANDALONE_TARGET_RE = re.compile(
+    r"^(?:(?:<=|<)\s*)?"
+    r"(?:(?P<pre>[$€₺]|USD|EUR|TRY|TL)\s*)?"
+    r"(?P<amount>\d[\d.,]*(?:\s*[kK])?)"
+    r"(?:\s*(?P<post>[$€₺]|USD|EUR|TRY|TL))?$",
+    re.IGNORECASE,
+)
+
+_CLEAR_TARGET_KEYWORDS = frozenset(
+    {"clear", "kaldir", "kaldır", "sil", "remove", "none", "off", "yok", "0"}
+)
+
 _THOUSANDS_DOT_RE = re.compile(r"^[1-9]\d{0,2}(?:\.\d{3})+$")
 _THOUSANDS_COMMA_RE = re.compile(r"^[1-9]\d{0,2}(?:,\d{3})+$")
 _NUMERIC_CHARS_RE = re.compile(r"^\d[\d.,]*$")
@@ -38,6 +50,13 @@ class TargetDecisionStatus(str, Enum):
 @dataclass(frozen=True)
 class ParsedWishInput:
     query: str
+    target_price: float | None = None
+    target_currency: str | None = None
+
+
+@dataclass(frozen=True)
+class ParsedTargetArg:
+    clear: bool = False
     target_price: float | None = None
     target_currency: str | None = None
 
@@ -142,6 +161,30 @@ def parse_wish_input(raw_text: str, default_currency: str = "TL") -> ParsedWishI
     currency = normalize_currency(raw_currency, default=default_currency)
     return ParsedWishInput(
         query=cleaned_query,
+        target_price=amount,
+        target_currency=currency,
+    )
+
+
+def parse_target_arg(raw_arg: str, default_currency: str = "TL") -> ParsedTargetArg | None:
+    """Parse standalone /target (/hedef) argument: positive price+currency, or a clear keyword."""
+    cleaned = (raw_arg or "").strip()
+    if not cleaned:
+        return None
+    if cleaned.lower().replace("\u0307", "") in _CLEAR_TARGET_KEYWORDS:
+        return ParsedTargetArg(clear=True)
+
+    match = _STANDALONE_TARGET_RE.match(cleaned)
+    if not match:
+        return None
+    amount = parse_price_amount(match.group("amount"))
+    if amount is None:
+        return None
+
+    raw_currency = match.group("post") or match.group("pre")
+    currency = normalize_currency(raw_currency, default=default_currency)
+    return ParsedTargetArg(
+        clear=False,
         target_price=amount,
         target_currency=currency,
     )

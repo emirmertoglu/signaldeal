@@ -72,6 +72,42 @@ async def test_legacy_wishes_migration_preserves_existing_rows(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_set_wish_target_and_target_preserving_update(tmp_path):
+    db = Database(str(tmp_path / "target_ops.db"))
+    await db.init()
+
+    wid = await db.add_wish("PS5 Pro")
+    assert await db.set_wish_target(wid, 35000.0, "TL") is True
+    assert await db.set_wish_target(999, 35000.0, "TL") is False
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro", target_price=35000.0, target_currency="TL"
+    )
+
+    # Text-only update preserves existing target
+    assert await db.update_wish(wid, "PS5 Pro 2TB") is True
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro 2TB", target_price=35000.0, target_currency="TL"
+    )
+
+    # Explicit target update replaces target
+    assert (
+        await db.update_wish(
+            wid, "PS5 Pro 2TB Digital", target_price=32000.0, target_currency="TL", update_target=True
+        )
+        is True
+    )
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro 2TB Digital", target_price=32000.0, target_currency="TL"
+    )
+
+    # Clear target resets both target_price and target_currency to None
+    assert await db.set_wish_target(wid, None, None) is True
+    assert await db.get_wish(wid) == Wish(
+        id=wid, query="PS5 Pro 2TB Digital", target_price=None, target_currency=None
+    )
+
+
+@pytest.mark.asyncio
 async def test_channels_public_and_private(tmp_path):
     db = Database(str(tmp_path / "test.db"))
     await db.init()

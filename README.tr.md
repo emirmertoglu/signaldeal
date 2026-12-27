@@ -19,7 +19,7 @@ SignalDeal, kendi bilgisayarında (veya sunucunda) çalışan açık kaynaklı b
 
 ## ✨ Özellikler
 
-- **Akıllı Yapay Zeka Eşleştirmesi:** Listene `Macbook Pro M5 Pro+` veya `27 inç 4K Monitör < 20000 TL` gibi doğal cümleler yazabilirsin. Yapay zeka üst modelleri (`M5 Max`) yakalar, kılıf/kablo/aksesuar gibi alakasız indirimleri otomatik eler.
+- **Akıllı Yapay Zeka Eşleştirmesi & Deterministik Hedef Fiyat:** Listene `Macbook Pro M5 Pro+` (her fırsatta bildir) veya `PS5 Pro < 35.000 TL` / `4K Monitör <= 600$` (yalnızca hedef fiyata ulaşınca bildir) ekleyebilirsin. AI ürün eşleştirme ve nihai ödeme fiyatını çıkarma işini yapar; hedef fiyat karşılaştırması (`fiyat <= hedef`) kod tarafında deterministik çalışır. (Varsayılan para birimi `TL`, `.env` üzerinden `DEFAULT_CURRENCY` ile değiştirilebilir.)
 - **Kendi Yapay Zekanı Kullan (BYO-AI):** Google Gemini (ücretsiz katman mevcut), OpenAI veya bilgisayarında çalışan tamamen ücretsiz **Ollama** modellerini destekler.
 - **Tam Türkçe & İngilizce Desteği (`LANGUAGE=tr` / `en`):** `.env` dosyasındaki tek bir satırla botun tüm menüsü, cevapları ve AI notları Türkçe veya İngilizce olur.
 - **Açık ve Gizli Kanal Desteği:** Hem `@kanaladi` hem de gizli kanalların `-100...` ID'si ile çalışır.
@@ -111,9 +111,10 @@ Artık Telegram'dan kendi oluşturduğun bota girip:
 | Türkçe (`LANGUAGE=tr`) | İngilizce (`LANGUAGE=en`) | Açıklama |
 | :--- | :--- | :--- |
 | `/baslat` | `/start` | Yardım ve komut listesini göster |
-| `/ekle <ürün>` | `/add <item>` | İhtiyaç listene ürün ekle |
-| `/liste` | `/list` | İhtiyaç listeni düzenleme ve silme butonlarıyla gör |
-| `/duzenle <id> <metin>` | `/edit <id> <text>` | Mevcut bir ürünü ID'si değişmeden güncelle |
+| `/ekle <ürün>` | `/add <item>` | Ürün ekle (isteğe bağlı satır içi hedefle: `/ekle PS5 Pro < 35000 TL`) |
+| `/liste` | `/list` | Aktif ihtiyaç listeni ve hedef fiyatlarını gör |
+| `/duzenle <id> <metin>` | `/edit <id> <text>` | Mevcut ürünü güncelle (fiyat yazılmazsa mevcut hedef korunur) |
+| `/hedef <id> <fiyat\|kaldir>` | `/target <id> <price\|clear>` | Mevcut bir ürünün hedef fiyatını ayarla, güncelle veya kaldır |
 | `/sil <id>` | `/remove <id>` | Numarasına göre ürün sil |
 | `/kanalekle <@kanal>` | `/addchannel <@ch>` | Açık (`@kanal`) veya gizli (`-100id`) kanal ekle |
 | `/kanallar` | `/channels` | Takip edilen kanalları listele |
