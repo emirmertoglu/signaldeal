@@ -106,6 +106,12 @@ async def test_set_wish_target_and_target_preserving_update(tmp_path):
         id=wid, query="PS5 Pro 2TB Digital", target_price=None, target_currency=None
     )
 
+    # add_wish enforces null currency when target_price is None
+    wid_no_target = await db.add_wish("Kindle", target_price=None, target_currency="TL")
+    assert await db.get_wish(wid_no_target) == Wish(
+        id=wid_no_target, query="Kindle", target_price=None, target_currency=None
+    )
+
 
 @pytest.mark.asyncio
 async def test_channels_public_and_private(tmp_path):

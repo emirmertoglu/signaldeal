@@ -158,23 +158,28 @@ async def handle_deal_message(
             extra_badges.append(t("stock_out"))
 
     # 2) Price history comparison
-    if result.price is not None and result.wish_id is not None:
-        price_currency = decision.deal_currency or result.currency
+    if (
+        decision.deal_price is not None
+        and decision.deal_currency is not None
+        and result.wish_id is not None
+    ):
+        price_currency = decision.deal_currency
+        deal_price = decision.deal_price
         stats = await db.get_price_stats(result.wish_id, price_currency)
         min_180d = stats.get("min_180d")
         min_30d = stats.get("min_30d")
         last_p = stats.get("last_price")
-        if min_180d is not None and result.price < min_180d:
+        if min_180d is not None and deal_price < min_180d:
             extra_badges.append(t("price_180d_low"))
-        elif min_30d is not None and result.price < min_30d:
+        elif min_30d is not None and deal_price < min_30d:
             extra_badges.append(t("price_30d_low"))
-        elif last_p is not None and result.price < last_p:
-            pct = int(round(((last_p - result.price) / last_p) * 100))
+        elif last_p is not None and deal_price < last_p:
+            pct = int(round(((last_p - deal_price) / last_p) * 100))
             if pct >= 3:
                 extra_badges.append(t("price_drop_pct", pct=pct))
         await db.record_price(
             wish_id=result.wish_id,
-            price=result.price,
+            price=deal_price,
             currency=price_currency,
             channel=matched_channel,
         )

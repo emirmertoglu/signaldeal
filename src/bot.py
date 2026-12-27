@@ -16,6 +16,7 @@ from .i18n import current_language, format_target_badge, get_bot_commands, t
 from .target_price import (
     evaluate_target_price,
     format_price,
+    has_invalid_inline_target,
     parse_target_arg,
     parse_wish_input,
 )
@@ -139,7 +140,13 @@ async def cmd_edit(message: Message, db: Database) -> None:
         await message.answer(t("usage_edit"), parse_mode="HTML")
         return
     wish_id = int(parts[0])
-    parsed = parse_wish_input(parts[1].strip(), default_currency=_default_currency())
+    raw_new_text = parts[1].strip()
+    parsed = parse_wish_input(raw_new_text, default_currency=_default_currency())
+    if parsed.target_price is None and has_invalid_inline_target(raw_new_text):
+        await message.answer(
+            t("invalid_inline_target_hint", wish_id=wish_id), parse_mode="HTML"
+        )
+        return
     if parsed.target_price is not None and parsed.target_currency is not None:
         updated = await db.update_wish(
             wish_id,
